@@ -35,6 +35,9 @@ class MainActivity : AppCompatActivity() {
         if (uris.size >= 2) startMerge(uris)
         else if (uris.isNotEmpty()) status.text = "Hãy chọn ít nhất hai clip để ghép."
     }
+    private val batchScanPicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) startBatchOcr(uris)
+    }
     private val videoPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
@@ -122,6 +125,11 @@ class MainActivity : AppCompatActivity() {
         root.addView(pickVideoButton, matchWrap().apply { topMargin = dp(10) })
         root.addView(selectedVideo, matchWrap())
         root.addView(scanButton, matchWrap().apply { topMargin = dp(10) })
+        val batchScanButton = Button(this).apply {
+            text = "Quét OCR nhiều tập (chuẩn bị dịch hàng loạt)"
+            setOnClickListener { batchScanPicker.launch(arrayOf("video/*")) }
+        }
+        root.addView(batchScanButton, matchWrap().apply { topMargin = dp(8) })
         root.addView(scanResultText, matchWrap())
         val splitModuleButton = Button(this).apply {
             text = "Tách video"
@@ -219,6 +227,46 @@ class MainActivity : AppCompatActivity() {
                     status.text = "Ghép video thất bại: ${e.message ?: "Lỗi không xác định"}"
                     scanResultText.text = "Chọn các clip có cùng định dạng/track. Hiện chưa tự chuyển mã clip khác chuẩn."
                 }
+            }
+        }
+    }
+
+    /** Batch groundwork: OCR user-selected episode files in order; no protected-stream scraping. */
+    private fun startBatchOcr(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        uris.forEach { uri ->
+            try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
+        }
+        scanButton.isEnabled = false
+        progress.visibility = android.view.View.VISIBLE
+        progress.isIndeterminate = false
+        progress.progress = 0
+        status.text = "Đang chuẩn bị quét \${uris.size} tập theo thứ tự chọn…"
+        scanExecutor.execute {
+            val completed = mutableListOf<String>()
+            val failed = mutableListOf<String>()
+            uris.forEachIndexed { index, uri ->
+                val label = "Tập \${index + 1}/\${uris.size}"
+                try {
+                    val result = FrameTextScanner(this).scan(uri) { percent, message ->
+                        val overall = ((index * 100 + percent) / uris.size).coerceIn(0, 100)
+                        runOnUiThread {
+                            progress.progress = overall
+                            status.text = "$label • $message"
+                        }
+                    }
+                    completed += "$label: \${result.tracks.size} nhóm chữ • \${result.reportFile.name}"
+                } catch (e: Exception) {
+                    failed += "$label: \${e.message ?: "Lỗi không xác định"}"
+                }
+            }
+            runOnUiThread {
+                progress.visibility = android.view.View.GONE
+                progress.isIndeterminate = true
+                scanButton.isEnabled = true
+                status.text = "Quét hàng loạt xong: \${completed.size}/\${uris.size} tập thành công."
+                scanResultText.text = (completed + failed).joinToString("\n") +
+                    "\nLưu ý: đây là báo cáo OCR theo từng tập; chưa xóa chữ, dịch, tạo giọng Việt hoặc xuất phim."
             }
         }
     }
