@@ -323,9 +323,10 @@ class TextRemovalReviewActivity : Activity() {
         overlay.setBox(l, t, r, b, sourceFrameWidth, sourceFrameHeight)
     }
 
+    private data class BrushPoint(val x: Float, val y: Float)
+    private data class BrushStroke(val erase: Boolean, val width: Float, val points: MutableList<BrushPoint>)
+
     private inner class BoxOverlayView : View(this@TextRemovalReviewActivity) {
-        private data class BrushPoint(val x: Float, val y: Float)
-        private data class BrushStroke(val erase: Boolean, val width: Float, val points: MutableList<BrushPoint>)
         private val strokes = mutableListOf<BrushStroke>()
         private var current: BrushStroke? = null
         private var eraseMode = false
