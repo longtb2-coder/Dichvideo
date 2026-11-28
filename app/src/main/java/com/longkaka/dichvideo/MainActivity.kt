@@ -212,7 +212,7 @@ class MainActivity : AppCompatActivity() {
         }
         enqueueBackgroundJob(
             Data.Builder().putString(MediaJobWorker.KEY_ACTION, MediaJobWorker.ACTION_MERGE)
-                .putStringArray(MediaJobWorker.KEY_URIS, uris.map { it.toString() }.toTypedArray()).build(),
+                .putString(MediaJobWorker.KEY_MANIFEST_ID, MediaJobManifestStore.save(this, uris.map { it.toString() })).build(),
             "Đã đưa ghép ${uris.size} clip vào hàng đợi nền theo thứ tự chọn."
         )
     }
@@ -224,7 +224,7 @@ class MainActivity : AppCompatActivity() {
         }
         enqueueBackgroundJob(
             Data.Builder().putString(MediaJobWorker.KEY_ACTION, MediaJobWorker.ACTION_OCR_BATCH)
-                .putStringArray(MediaJobWorker.KEY_URIS, uris.map { it.toString() }.toTypedArray()).build(),
+                .putString(MediaJobWorker.KEY_MANIFEST_ID, MediaJobManifestStore.save(this, uris.map { it.toString() })).build(),
             "Đã đưa quét OCR ${uris.size} tập vào hàng đợi nền. Chuyển ứng dụng không làm mất tác vụ."
         )
     }
