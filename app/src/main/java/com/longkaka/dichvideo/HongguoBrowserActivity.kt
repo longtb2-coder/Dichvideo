@@ -44,7 +44,7 @@ class HongguoBrowserActivity : AppCompatActivity() {
     private var pageLoadGeneration = 0
     private val observedMediaUrls = Collections.synchronizedSet(mutableSetOf<String>())
 
-    private data class Episode(val title: String, val url: String)
+    private data class Episode(val title: String, val url: String, val seriesId: String? = null, val videoId: String? = null, val available: Boolean? = null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -189,38 +189,73 @@ class HongguoBrowserActivity : AppCompatActivity() {
         if (batchActive) return
         pageStatus.text = "Đang tìm các tập trên trang phim…"
         val js = """(function(){
-          var re=/(第\s*)?\d+\s*(集|话|期)|episode\s*\d+|tap\s*\d+/i;
-          var out=[], seen={};
+          function readRouter(){
+            if(window._ROUTER_DATA) return window._ROUTER_DATA;
+            var html=document.documentElement.innerHTML, m=html.match(/(?:window\\.)?_ROUTER_DATA\\s*=\\s*(\\{)/);
+            if(!m) return null;
+            var start=m.index+m[0].length-1, depth=0, quote=false, esc=false;
+            for(var i=start;i<html.length;i++){
+              var ch=html[i];
+              if(quote){if(esc)esc=false;else if(ch==='\\\\')esc=true;else if(ch==='"')quote=false;}
+              else if(ch==='"')quote=true;
+              else if(ch==='{')depth++;
+              else if(ch==='}' && --depth===0){try{return JSON.parse(html.slice(start,i+1));}catch(e){return null;}}
+            }
+            return null;
+          }
+          var router=readRouter(), data=null, loader=router&&router.loaderData||{};
+          Object.keys(loader).some(function(k){
+            var d=loader[k];
+            if(d&&d.seriesDetail&&Array.isArray(d.seriesDetail.vid_list)){data=d;return true;}
+            return false;
+          });
+          if(data){
+            var detail=data.seriesDetail, sid=String(detail.series_id||data.series_id||'');
+            var vids=detail.vid_list.map(String), count=Number(detail.accessible_episode_cnt);
+            if(/^\\d{1,30}$/.test(sid)&&vids.length&&vids.every(function(v){return /^\\d{1,30}$/.test(v); })){
+              return JSON.stringify({kind:'series',title:String(detail.series_name||document.title||'Phim'),seriesId:sid,
+                accessibleCount:Number.isFinite(count)&&count>=0?Math.min(count,vids.length):null,
+                episodes:vids.map(function(v,i){return {title:'Tập '+(i+1),vid:v,url:'https://hongguoduanju.com/player/'+sid+'/'+v};})});
+            }
+          }
+          var re=/(第\\s*)?\\d+\\s*(集|话|期)|episode\\s*\\d+|tap\\s*\\d+/i, out=[], seen={};
           document.querySelectorAll('a[href]').forEach(function(a){
-            var t=(a.innerText||a.textContent||a.getAttribute('aria-label')||'').trim().replace(/\s+/g,' ');
+            var t=(a.innerText||a.textContent||a.getAttribute('aria-label')||'').trim().replace(/\\s+/g,' ');
             var h=a.href;
-            if(!t||!h||!re.test(t)||seen[h]) return;
-            if(!/^https?:/i.test(h)) return;
+            if(!t||!h||!re.test(t)||seen[h]||!/^https?:/i.test(h)) return;
             seen[h]=1; out.push({title:t.slice(0,80),url:h});
           });
-          return JSON.stringify(out);
+          return JSON.stringify({kind:'links',episodes:out});
         })()"""
         webView.evaluateJavascript(js) { raw ->
-            val array = runCatching {
+            val result = runCatching {
                 val value = org.json.JSONTokener(raw ?: "null").nextValue() as String
-                JSONArray(value)
+                JSONObject(value)
             }.getOrNull()
+            val array = result?.optJSONArray("episodes")
+            val sid = result?.optString("seriesId")?.takeIf { it.isNotBlank() && it != "null" }
+            val accessibleCount = if (result?.has("accessibleCount") == true && !result.isNull("accessibleCount"))
+                result.optInt("accessibleCount").coerceAtLeast(0) else null
             episodes.clear()
             selected.clear()
             if (array != null) for (i in 0 until array.length()) {
                 val item = array.optJSONObject(i) ?: continue
                 val title = item.optString("title")
                 val url = item.optString("url")
-                if (title.isNotBlank() && url.startsWith("http")) episodes.add(Episode(title, url))
+                val vid = item.optString("vid").takeIf { it.isNotBlank() && it != "null" }
+                val available = if (accessibleCount != null && vid != null) i < accessibleCount else null
+                if (title.isNotBlank() && url.startsWith("http"))
+                    episodes.add(Episode(title, url, sid, vid, available))
             }
             if (episodes.isEmpty()) {
-                pageStatus.text = "Không tìm thấy liên kết tập đang hiển thị. Hãy mở mục danh sách tập hoặc cuộn để tải danh sách rồi thử lại."
+                pageStatus.text = "Không tìm thấy dữ liệu tập phim trên trang. Hãy mở đúng trang chi tiết/phát phim rồi thử lại."
                 episodePanel.visibility = View.GONE
             } else {
-                selected.addAll(episodes.indices)
+                episodes.indices.filter { episodes[it].available != false }.forEach { selected.add(it) }
                 renderEpisodes()
                 episodePanel.visibility = View.VISIBLE
-                pageStatus.text = "Tìm thấy " + episodes.size + " tập. Mặc định đã tích chọn tất cả."
+                val locked = episodes.count { it.available == false }
+                pageStatus.text = "Đã lấy " + episodes.size + " tập từ dữ liệu trang phim; " + locked + " tập chưa được trang mở phát."
             }
         }
     }
@@ -229,9 +264,10 @@ class HongguoBrowserActivity : AppCompatActivity() {
         episodeList.removeAllViews()
         episodes.forEachIndexed { index, episode ->
             episodeList.addView(CheckBox(this).apply {
-                text = episode.title
+                text = episode.title + if (episode.available == false) " · Chưa mở" else ""
                 textSize = 13f
-                setTextColor(0xFFEAF2F8.toInt())
+                setTextColor(if (episode.available == false) 0xFF81909E.toInt() else 0xFFEAF2F8.toInt())
+                isEnabled = episode.available != false
                 isChecked = selected.contains(index)
                 setOnCheckedChangeListener { _, checked ->
                     if (checked) selected.add(index) else selected.remove(index)
@@ -255,40 +291,59 @@ class HongguoBrowserActivity : AppCompatActivity() {
 
     /** Visit each selected episode and enqueue only ordinary direct video files. */
     private fun inspectEpisodeMedia(generation: Int) {
+        val expectedVid = JSONObject.quote(queue.getOrNull(queueIndex)?.videoId ?: "")
         val js = """(function(){
-          var out=[], seen={};
-          function add(x){try{var u=new URL(x,location.href).href;if(/^https?:/i.test(u)&&!seen[u]){seen[u]=1;out.push(u);}}catch(e){}}
-          document.querySelectorAll('video').forEach(function(v){add(v.currentSrc);add(v.src);});
-          document.querySelectorAll('video source, source').forEach(function(s){add(s.src);});
-          performance.getEntriesByType('resource').forEach(function(e){
-            var u=e.name||'';
-            if(/\.(mp4|m4v|mov|webm|m3u8|mpd|ts)(?:[?#]|$)|\b(video|media|stream)\b/i.test(u)) add(u);
+          var expectedVid=__VID__, result={url:'',reason:'NO_PUBLIC_MP4'};
+          function readRouter(){
+            if(window._ROUTER_DATA)return window._ROUTER_DATA;
+            var html=document.documentElement.innerHTML,m=html.match(/(?:window\\.)?_ROUTER_DATA\\s*=\\s*(\\{)/);
+            if(!m)return null;var start=m.index+m[0].length-1,depth=0,q=false,e=false;
+            for(var i=start;i<html.length;i++){var ch=html[i];if(q){if(e)e=false;else if(ch==='\\\\')e=true;else if(ch==='"')q=false;}
+              else if(ch==='"')q=true;else if(ch==='{')depth++;else if(ch==='}'&&--depth===0){try{return JSON.parse(html.slice(start,i+1));}catch(x){return null;}}}
+            return null;
+          }
+          var router=readRouter(),loader=router&&router.loaderData||{},data=null;
+          Object.keys(loader).some(function(k){var d=loader[k];if(d&&String(d.vid||'')===expectedVid){data=d;return true;}return false;});
+          if(data&&(data.protectedPlayback===true||data.publicVideoSeo&&data.publicVideoSeo.available===false)){
+            result.reason='LOCKED_OR_PROTECTED';return JSON.stringify(result);
+          }
+          var expectedPath=location.pathname;
+          document.querySelectorAll('script[type="application/ld+json"]').forEach(function(s){
+            var parsed;try{parsed=JSON.parse(s.textContent||'{}');}catch(e){return;}
+            (Array.isArray(parsed)?parsed:[parsed]).forEach(function(v){
+              if(!v||v['@type']!=='VideoObject'||!v.contentUrl||!v.url)return;
+              try{
+                var page=new URL(v.url,location.href),media=new URL(v.contentUrl,location.href);
+                if(page.origin!==location.origin||page.pathname!==expectedPath)return;
+                if(expectedVid&&media.pathname.indexOf('/video/public/'+expectedVid+'/')!==0)return;
+                if(!/^https?:$/.test(media.protocol))return;
+                result.url=media.href;result.reason=''; 
+              }catch(e){}
+            });
           });
-          document.querySelectorAll('[src],[data-src],[data-url],[data-play],[data-video]').forEach(function(e){
-            ['src','data-src','data-url','data-play','data-video'].forEach(function(k){add(e.getAttribute(k));});
-          });
-          return JSON.stringify(out);
-        })()"""
+          if(!result.url){
+            var v=document.querySelector('video'),u=v&&(v.currentSrc||v.src)||'';
+            try{var media=new URL(u,location.href);if(media.protocol.startsWith('http')&&(!expectedVid||media.pathname.indexOf('/video/public/'+expectedVid+'/')===0))result.url=media.href;}catch(e){}
+          }
+          return JSON.stringify(result);
+        })()""".replace("__VID__", expectedVid)
         webView.evaluateJavascript(js) { raw ->
             if (!batchActive || generation != pageLoadGeneration) return@evaluateJavascript
-            val pageUrls = runCatching {
+            val result = runCatching {
                 val value = org.json.JSONTokener(raw ?: "null").nextValue() as String
-                val array = JSONArray(value)
-                (0 until array.length()).mapNotNull { array.optString(it).takeIf { item -> item.isNotBlank() } }
-            }.getOrDefault(emptyList())
-            pageUrls.forEach { observedMediaUrls.add(it) }
-            val candidates = observedMediaUrls.toList()
-            val direct = candidates.firstOrNull { isDirectVideo(it) }
-            val hasAdaptiveStream = candidates.any { it.contains(".m3u8", true) || it.contains(".mpd", true) }
+                JSONObject(value)
+            }.getOrNull()
+            val direct = result?.optString("url").orEmpty()
+            val reason = result?.optString("reason").orEmpty()
             val ep = queue.getOrNull(queueIndex)
-            if (ep != null && direct != null) {
-                enqueueDownload(direct, webView.settings.userAgentString, null, "video/*", ep.title)
-                pageStatus.text = "Đã tìm thấy tệp video trực tiếp và gửi tập " + (queueIndex + 1) + "/" + queue.size + " vào hàng đợi tải."
+            if (ep != null && direct.isNotBlank() && isDirectVideo(direct)) {
+                enqueueDownload(direct, "Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36", null, "video/mp4", ep.title)
+                pageStatus.text = "Đã lấy được MP4 công khai của tập " + (queueIndex + 1) + "/" + queue.size + " và gửi vào hàng đợi tải."
             } else if (ep != null) {
-                pageStatus.text = if (hasAdaptiveStream)
-                    "Tập " + (queueIndex + 1) + "/" + queue.size + ": phát hiện luồng HLS/DASH nhưng chưa thể ghép thành MP4."
-                else
-                    "Tập " + (queueIndex + 1) + "/" + queue.size + ": chưa phát hiện URL video tải trực tiếp."
+                pageStatus.text = when (reason) {
+                    "LOCKED_OR_PROTECTED" -> "Tập " + (queueIndex + 1) + "/" + queue.size + ": trang đánh dấu tập khóa hoặc phát có bảo vệ."
+                    else -> "Tập " + (queueIndex + 1) + "/" + queue.size + ": trang không cung cấp MP4 công khai cho tập này."
+                }
             }
             queueIndex++
             if (queueIndex < queue.size) {
