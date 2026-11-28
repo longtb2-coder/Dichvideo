@@ -2,9 +2,13 @@
 
 Ứng dụng Android chuyên chuyển thể video phim Trung Quốc sang tiếng Việt. Dự án được phát triển theo từng mô-đun, ưu tiên công cụ miễn phí/mã nguồn mở và xử lý theo tiến trình.
 
-## Trạng thái
+## Trạng thái phát triển
 
-Đây là **bộ khung Android ban đầu**. Các chức năng dịch phim, OCR, phục hồi nền, TTS và đồng bộ phụ đề sẽ được tích hợp theo từng mô-đun; chưa được coi là hoàn tất trong bản khung này.
+- Nền Android, chọn video và cơ chế cập nhật trong ứng dụng đã có.
+- OCR tiếng Trung trên khung hình bằng ML Kit đã được tích hợp vào luồng chọn video.
+- Đã bổ sung theo dõi vùng chữ theo thời gian: gom các lần OCR gần nhau theo vị trí, nội dung và thời gian; lưu từng bounding box của track vào báo cáo JSON.
+- Unit tests cho gom track được đưa vào CI.
+- **Chưa có xóa chữ/inpainting, dịch lời thoại, TTS, phụ đề hoặc xuất video dịch.** Chưa gọi mô-đun OCR là hoàn thiện cho tới khi thử với video phim thật.
 
 ## Cập nhật trong ứng dụng
 
