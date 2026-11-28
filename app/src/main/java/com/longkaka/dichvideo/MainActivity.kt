@@ -11,6 +11,7 @@ import android.net.Uri
 import android.content.ContentResolver
 import android.database.Cursor
 import android.provider.OpenableColumns
+import android.provider.Settings
 import androidx.activity.result.contract.ActivityResultContracts
 import android.os.Bundle
 import android.view.Gravity
