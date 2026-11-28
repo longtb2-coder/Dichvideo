@@ -1,0 +1,130 @@
+package com.longkaka.dichvideo
+
+import android.app.Activity
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.provider.Settings
+import android.view.Gravity
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+
+class MainActivity : AppCompatActivity() {
+    private lateinit var status: TextView
+    private lateinit var updateButton: Button
+    private lateinit var progress: ProgressBar
+    private lateinit var updater: AppUpdater
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        updater = AppUpdater(this)
+        buildUi()
+        checkUpdate(silent = true)
+    }
+
+    private fun buildUi() {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(24), dp(36), dp(24), dp(24))
+            setBackgroundColor(0xFF101820.toInt())
+        }
+        val title = TextView(this).apply {
+            text = "DICHVIDEO AI"
+            textSize = 28f
+            setTextColor(0xFFFFFFFF.toInt())
+            gravity = Gravity.CENTER
+        }
+        val subtitle = TextView(this).apply {
+            text = "Công cụ chuyển thể video phim sang tiếng Việt"
+            textSize = 15f
+            setTextColor(0xFFB8C7D9.toInt())
+            gravity = Gravity.CENTER
+            setPadding(0, dp(12), 0, dp(28))
+        }
+        status = TextView(this).apply {
+            text = "Đang khởi tạo…"
+            textSize = 16f
+            setTextColor(0xFFEAF2F8.toInt())
+            gravity = Gravity.CENTER
+            setPadding(0, dp(12), 0, dp(18))
+        }
+        progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            visibility = android.view.View.GONE
+            isIndeterminate = true
+        }
+        updateButton = Button(this).apply {
+            text = "Kiểm tra cập nhật"
+            setOnClickListener { checkUpdate(silent = false) }
+        }
+        val info = TextView(this).apply {
+            text = "Bản nền ban đầu. Các mô-đun xử lý video sẽ được bổ sung và kiểm thử theo từng bước."
+            textSize = 13f
+            setTextColor(0xFF9FB0C0.toInt())
+            gravity = Gravity.CENTER
+            setPadding(0, dp(28), 0, 0)
+        }
+        root.addView(title, matchWrap())
+        root.addView(subtitle, matchWrap())
+        root.addView(status, matchWrap())
+        root.addView(progress, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(4)))
+        root.addView(updateButton, matchWrap().apply { topMargin = dp(18) })
+        root.addView(info, matchWrap())
+        setContentView(root)
+    }
+
+    private fun checkUpdate(silent: Boolean) {
+        updateButton.isEnabled = false
+        if (!silent) status.text = "Đang kiểm tra phiên bản…"
+        progress.visibility = android.view.View.VISIBLE
+        updater.check { result ->
+            runOnUiThread {
+                progress.visibility = android.view.View.GONE
+                updateButton.isEnabled = true
+                when (result) {
+                    is AppUpdater.Result.UpdateAvailable -> {
+                        status.text = "Có bản mới ${result.version}\n${result.notes.take(500)}"
+                        updateButton.text = "Tải và cập nhật ${result.version}"
+                        updateButton.setOnClickListener { downloadUpdate(result.apkUrl) }
+                    }
+                    is AppUpdater.Result.UpToDate -> {
+                        status.text = "Bạn đang dùng phiên bản mới nhất (${BuildConfig.VERSION_NAME})."
+                        updateButton.text = "Kiểm tra lại"
+                        updateButton.setOnClickListener { checkUpdate(silent = false) }
+                    }
+                    is AppUpdater.Result.Error -> {
+                        if (!silent) status.text = "Không kiểm tra được cập nhật: ${result.message}"
+                        updateButton.text = "Thử kiểm tra lại"
+                        updateButton.setOnClickListener { checkUpdate(silent = false) }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun downloadUpdate(url: String) {
+        if (!packageManager.canRequestPackageInstalls()) {
+            status.text = "Cho phép DICHVIDEO cài bản cập nhật trong cài đặt Android."
+            startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+            return
+        }
+        updateButton.isEnabled = false
+        status.text = "Đang tải APK cập nhật…"
+        progress.visibility = android.view.View.VISIBLE
+        updater.downloadAndInstall(url) { message ->
+            runOnUiThread {
+                status.text = message
+                progress.visibility = android.view.View.GONE
+                updateButton.isEnabled = true
+            }
+        }
+    }
+
+    private fun matchWrap() = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+}
