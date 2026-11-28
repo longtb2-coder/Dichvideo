@@ -267,6 +267,10 @@ class TextRemovalReviewActivity : Activity() {
             .put("coordinateSpace", "normalized_0_1")
             .put("maskStrokes", overlay.strokesToJson())
             .put("maskType", "user_brush_glyph_mask")
+            .put("temporalBoxTrack", buildTemporalBoxTrack(
+                tracks[selectedIndex], (from * 1000).toLong(), (to * 1000).toLong(),
+                ReviewedBoxTimeline.Box(l, t, r, b)
+            ))
         if (showToast) Toast.makeText(this, "Đã lưu duyệt vùng ${selectedIndex + 1}.", Toast.LENGTH_SHORT).show()
         renderTrackList()
         return true
@@ -292,6 +296,15 @@ class TextRemovalReviewActivity : Activity() {
                     .put("coordinateSpace", "normalized_0_1")
                     .put("maskStrokes", JSONArray())
                     .put("maskType", "none_unreviewed")
+                    .put("temporalBoxTrack", buildTemporalBoxTrack(
+                        track, track.optLong("firstSeenMs"), track.optLong("lastSeenMs"),
+                        ReviewedBoxTimeline.Box(
+                            sample.optDouble("left", 0.0) / fw,
+                            sample.optDouble("top", 0.0) / fh,
+                            sample.optDouble("right", 0.0) / fw,
+                            sample.optDouble("bottom", 0.0) / fh
+                        )
+                    ))
             }
         }
         val approvedTracks = decisions.values.count { it.optBoolean("approved") }
@@ -301,8 +314,8 @@ class TextRemovalReviewActivity : Activity() {
         val array = JSONArray()
         decisions.toSortedMap().values.forEach { array.put(it) }
         val output = JSONObject()
-            .put("schemaVersion", 2)
-            .put("maskSchema", "normalized_frame_strokes_v1")
+            .put("schemaVersion", 3)
+            .put("maskSchema", "normalized_frame_strokes_v2_with_ocr_box_keyframes")
             .put("sourceUri", sourceUri.toString())
             .put("sourceReport", intent.getStringExtra(EXTRA_REPORT))
             .put("mode", "review")
@@ -311,7 +324,7 @@ class TextRemovalReviewActivity : Activity() {
             .put("approvedCount", approvedWithBrush)
             .put("approvedTrackCount", approvedTracks)
             .put("trackCount", tracks.size)
-            .put("maskAuthoring", "manual_brush_only_no_restoration")
+            .put("maskAuthoring", "manual_brush_representative_frame_plus_ocr_box_keyframes_not_propagated_glyph_mask")
             .put("tracks", array)
         val dir = File(filesDir, "text_removal_reviews").apply { mkdirs() }
         val file = File(dir, "review_${System.currentTimeMillis()}.json")
@@ -320,6 +333,45 @@ class TextRemovalReviewActivity : Activity() {
         Toast.makeText(this, "Đã lưu: $approvedTracks vùng được duyệt, $approvedWithBrush vùng có nét mặt nạ. Chưa xóa video; dữ liệu duyệt đã lưu.", Toast.LENGTH_LONG).show()
         setResult(RESULT_OK)
         finish()
+    }
+
+    private fun buildTemporalBoxTrack(
+        track: JSONObject,
+        startMs: Long,
+        endMs: Long,
+        fallback: ReviewedBoxTimeline.Box
+    ): JSONObject {
+        val samples = track.optJSONArray("samples") ?: JSONArray()
+        val observations = mutableListOf<ReviewedBoxTimeline.Keyframe>()
+        for (i in 0 until samples.length()) {
+            val sample = samples.optJSONObject(i) ?: continue
+            val width = sample.optInt("frameWidth", 0)
+            val height = sample.optInt("frameHeight", 0)
+            if (width <= 0 || height <= 0) continue
+            observations += ReviewedBoxTimeline.Keyframe(
+                sample.optLong("timeMs", -1L),
+                ReviewedBoxTimeline.Box(
+                    sample.optDouble("left", 0.0) / width,
+                    sample.optDouble("top", 0.0) / height,
+                    sample.optDouble("right", 0.0) / width,
+                    sample.optDouble("bottom", 0.0) / height
+                )
+            )
+        }
+        val keyframes = JSONArray()
+        ReviewedBoxTimeline.build(observations, startMs, endMs, fallback).forEach { keyframe ->
+            keyframes.put(JSONObject()
+                .put("timeMs", keyframe.timeMs)
+                .put("left", keyframe.box.left)
+                .put("top", keyframe.box.top)
+                .put("right", keyframe.box.right)
+                .put("bottom", keyframe.box.bottom))
+        }
+        return JSONObject()
+            .put("schemaVersion", 1)
+            .put("type", "ocr_search_box_keyframes_not_glyph_mask")
+            .put("coordinateSpace", "normalized_0_1")
+            .put("keyframes", keyframes)
     }
 
     private fun refreshOverlayFromFields() {
