@@ -1,6 +1,5 @@
 package com.longkaka.dichvideo
 
-import android.content.ContentResolver
 import android.content.Context
 import android.media.MediaExtractor
 import android.media.MediaFormat
@@ -57,7 +56,7 @@ class VideoClipProcessor(private val context: Context) {
             }
             extractor.seekTo(startMs * 1000, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
             muxer.start()
-            val buffer = ByteBuffer.allocate(2 * 1024 * 1024)
+            val buffer = ByteBuffer.allocate(4 * 1024 * 1024)
             val info = MediaMuxer.BufferInfo()
             var firstPts = -1L
             var lastPts = 0L
@@ -118,10 +117,12 @@ class VideoClipProcessor(private val context: Context) {
                         ex.getTrackFormat(idx).getString(MediaFormat.KEY_MIME) == baseMimes[trackOrder]
                     })
                     val mime = baseMimes[trackOrder]
-                    require(currentFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE, -1) ==
-                        baseFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE, -1) &&
-                        currentFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT, -1) ==
-                        baseFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT, -1)) {
+                    fun intOrMissing(format: MediaFormat, key: String): Int =
+                        if (format.containsKey(key)) format.getInteger(key) else -1
+                    require(intOrMissing(currentFormat, MediaFormat.KEY_SAMPLE_RATE) ==
+                        intOrMissing(baseFormat, MediaFormat.KEY_SAMPLE_RATE) &&
+                        intOrMissing(currentFormat, MediaFormat.KEY_CHANNEL_COUNT) ==
+                        intOrMissing(baseFormat, MediaFormat.KEY_CHANNEL_COUNT)) {
                         "Thông số âm thanh không tương thích giữa các clip."
                     }
                 }
@@ -130,7 +131,7 @@ class VideoClipProcessor(private val context: Context) {
             val outputTrackMap = baseTracks.map { muxer.addTrack(first.getTrackFormat(it)) }
             muxer.start()
             var offsetUs = 0L
-            val buffer = ByteBuffer.allocate(2 * 1024 * 1024)
+            val buffer = ByteBuffer.allocate(4 * 1024 * 1024)
             val info = MediaMuxer.BufferInfo()
             extractors.forEachIndexed { fileIndex, ex ->
                 val sourceTrackIndices = (0 until ex.trackCount).filter { idx ->
