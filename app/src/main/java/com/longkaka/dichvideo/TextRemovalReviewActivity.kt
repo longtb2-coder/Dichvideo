@@ -3,14 +3,18 @@ package com.longkaka.dichvideo
 import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -29,6 +33,9 @@ class TextRemovalReviewActivity : Activity() {
     private lateinit var sourceUri: Uri
     private lateinit var report: JSONObject
     private lateinit var preview: ImageView
+    private lateinit var overlay: BoxOverlayView
+    private var sourceFrameWidth = 1
+    private var sourceFrameHeight = 1
     private lateinit var heading: TextView
     private lateinit var trackList: LinearLayout
     private lateinit var include: CheckBox
@@ -80,12 +87,16 @@ class TextRemovalReviewActivity : Activity() {
             text = "Chọn từng vùng để chấp nhận, bỏ qua hoặc chỉnh tọa độ. Đây là bước duyệt mặt nạ đề xuất; chưa xóa điểm ảnh."
             textSize = 13f; setTextColor(0xFFB6C7D8.toInt()); setPadding(0, dp(6), 0, dp(12))
         })
+        val previewContainer = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         preview = ImageView(this).apply {
             adjustViewBounds = true
             scaleType = ImageView.ScaleType.FIT_CENTER
-            setBackgroundColor(Color.BLACK)
+            setBackgroundColor(Color.TRANSPARENT)
         }
-        root.addView(preview, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(220)))
+        overlay = BoxOverlayView()
+        previewContainer.addView(preview, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        previewContainer.addView(overlay, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        root.addView(previewContainer, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(220)))
         heading = TextView(this).apply {
             textSize = 15f; setTextColor(0xFF75DDF2.toInt()); setPadding(0, dp(10), 0, dp(6))
         }
@@ -151,6 +162,8 @@ class TextRemovalReviewActivity : Activity() {
         val sample = if (samples.length() > 0) samples.getJSONObject(0) else JSONObject()
         val width = sample.optInt("frameWidth", 1).coerceAtLeast(1)
         val height = sample.optInt("frameHeight", 1).coerceAtLeast(1)
+        sourceFrameWidth = width
+        sourceFrameHeight = height
         val saved = decisions[index]
         heading.text = "Vùng ${index + 1}/${tracks.size}: ${track.optString("text")} • ${track.optInt("observedFrameCount")} lần nhận diện • ${width}×${height}"
         include.isChecked = saved?.optBoolean("approved", false) ?: false
@@ -186,6 +199,7 @@ class TextRemovalReviewActivity : Activity() {
                 previewBitmap?.recycle()
                 previewBitmap = bitmap
                 preview.setImageBitmap(bitmap)
+                overlay.invalidate()
             }
         }.start()
     }
@@ -255,6 +269,42 @@ class TextRemovalReviewActivity : Activity() {
         Toast.makeText(this, "Đã lưu duyệt: $approved/${tracks.size} vùng được chấp nhận. Chưa xóa video; dữ liệu duyệt đã lưu.", Toast.LENGTH_LONG).show()
         setResult(RESULT_OK)
         finish()
+    }
+
+    private inner class BoxOverlayView : View(this@TextRemovalReviewActivity) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFFFF5252.toInt()
+            style = Paint.Style.STROKE
+            strokeWidth = dp(2).toFloat()
+        }
+        private var l = 0.0
+        private var t = 0.0
+        private var r = 0.0
+        private var b = 0.0
+        private var frameW = 1
+        private var frameH = 1
+
+        fun setBox(left: Double, top: Double, right: Double, bottom: Double, width: Int, height: Int) {
+            l = left; t = top; r = right; b = bottom
+            frameW = width.coerceAtLeast(1); frameH = height.coerceAtLeast(1)
+            invalidate()
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val scale = minOf(width.toFloat() / frameW, height.toFloat() / frameH)
+            val drawnW = frameW * scale
+            val drawnH = frameH * scale
+            val offsetX = (width - drawnW) / 2f
+            val offsetY = (height - drawnH) / 2f
+            canvas.drawRect(
+                offsetX + (l * frameW * scale).toFloat(),
+                offsetY + (t * frameH * scale).toFloat(),
+                offsetX + (r * frameW * scale).toFloat(),
+                offsetY + (b * frameH * scale).toFloat(),
+                paint
+            )
+        }
     }
 
     private fun label(text: String) = TextView(this).apply { this.text = text; textSize = 12f; setTextColor(0xFFB6C7D8.toInt()); setPadding(0, dp(8), 0, dp(3)) }
