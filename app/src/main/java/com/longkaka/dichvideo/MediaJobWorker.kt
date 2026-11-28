@@ -70,6 +70,7 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
         val summary = "OCR hoàn tất: ${reports.size}/${uriStrings.size} tập. Báo cáo: ${reports.joinToString("; ")}" +
             if (failures.isEmpty()) "" else " • Lỗi: ${failures.joinToString("; ")}"
         return Data.Builder().putString("message", summary.take(9000))
+            .putString("report_path", reports.firstOrNull())
             .putInt("success_count", reports.size).putInt("failure_count", failures.size).build()
     }
 
