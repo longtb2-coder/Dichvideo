@@ -20,6 +20,11 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import java.util.concurrent.Executors
+import androidx.work.BackoffPolicy
+import androidx.work.Data
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import java.util.concurrent.TimeUnit
 
 class MainActivity : AppCompatActivity() {
     private lateinit var status: TextView
@@ -186,87 +191,73 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startSplit(uri: Uri, startMs: Long, endMs: Long) {
-        progress.visibility = android.view.View.VISIBLE
-        progress.isIndeterminate = true
-        status.text = "Đang tách video…"
-        scanExecutor.execute {
-            try {
-                val result = VideoClipProcessor(this).split(uri, startMs, endMs)
-                runOnUiThread {
-                    progress.visibility = android.view.View.GONE
-                    status.text = "Đã tạo clip: ${result.file.name}"
-                    scanResultText.text = "Đã lưu trong thư mục Movies của DICHVIDEO AI. Video gốc được giữ nguyên; điểm đầu có thể lùi đến keyframe."
-                }
-            } catch (e: Exception) {
-                runOnUiThread {
-                    progress.visibility = android.view.View.GONE
-                    status.text = "Tách video thất bại: ${e.message ?: "Lỗi không xác định"}"
-                }
-            }
-        }
+        enqueueBackgroundJob(
+            Data.Builder().putString(MediaJobWorker.KEY_ACTION, MediaJobWorker.ACTION_SPLIT)
+                .putString(MediaJobWorker.KEY_URI, uri.toString())
+                .putLong(MediaJobWorker.KEY_START_MS, startMs)
+                .putLong(MediaJobWorker.KEY_END_MS, endMs).build(),
+            "Đã đưa tác vụ tách video vào hàng đợi nền. Bạn có thể chuyển ứng dụng."
+        )
     }
 
     private fun startMerge(uris: List<Uri>) {
+        if (uris.size < 2) {
+            status.text = "Chọn ít nhất hai clip."
+            return
+        }
         uris.forEach { uri ->
             try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
         }
-        progress.visibility = android.view.View.VISIBLE
-        progress.isIndeterminate = true
-        status.text = "Đang ghép ${uris.size} clip theo thứ tự chọn…"
-        scanExecutor.execute {
-            try {
-                val result = VideoClipProcessor(this).merge(uris)
-                runOnUiThread {
-                    progress.visibility = android.view.View.GONE
-                    status.text = "Đã tạo video ghép: ${result.file.name}"
-                    scanResultText.text = "Đã lưu trong thư mục Movies của DICHVIDEO AI. Clip gốc không bị thay đổi."
-                }
-            } catch (e: Exception) {
-                runOnUiThread {
-                    progress.visibility = android.view.View.GONE
-                    status.text = "Ghép video thất bại: ${e.message ?: "Lỗi không xác định"}"
-                    scanResultText.text = "Chọn các clip có cùng định dạng/track. Hiện chưa tự chuyển mã clip khác chuẩn."
-                }
-            }
-        }
+        enqueueBackgroundJob(
+            Data.Builder().putString(MediaJobWorker.KEY_ACTION, MediaJobWorker.ACTION_MERGE)
+                .putStringArray(MediaJobWorker.KEY_URIS, uris.map { it.toString() }.toTypedArray()).build(),
+            "Đã đưa ghép \${uris.size} clip vào hàng đợi nền theo thứ tự chọn."
+        )
     }
 
-    /** Batch groundwork: OCR user-selected episode files in order; no protected-stream scraping. */
     private fun startBatchOcr(uris: List<Uri>) {
         if (uris.isEmpty()) return
         uris.forEach { uri ->
             try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
         }
-        scanButton.isEnabled = false
+        enqueueBackgroundJob(
+            Data.Builder().putString(MediaJobWorker.KEY_ACTION, MediaJobWorker.ACTION_OCR_BATCH)
+                .putStringArray(MediaJobWorker.KEY_URIS, uris.map { it.toString() }.toTypedArray()).build(),
+            "Đã đưa quét OCR \${uris.size} tập vào hàng đợi nền. Chuyển ứng dụng không làm mất tác vụ."
+        )
+    }
+
+    private fun enqueueBackgroundJob(data: Data, message: String) {
+        val request = OneTimeWorkRequestBuilder<MediaJobWorker>()
+            .setInputData(data)
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+            .build()
+        WorkManager.getInstance(applicationContext).enqueue(request)
+        status.text = message
+        scanResultText.text = "Tác vụ được lưu trong hàng đợi Android. Theo dõi thông báo DICHVIDEO AI; mở lại app để tiếp tục quản lý."
         progress.visibility = android.view.View.VISIBLE
-        progress.isIndeterminate = false
-        progress.progress = 0
-        status.text = "Đang chuẩn bị quét \${uris.size} tập theo thứ tự chọn…"
-        scanExecutor.execute {
-            val completed = mutableListOf<String>()
-            val failed = mutableListOf<String>()
-            uris.forEachIndexed { index, uri ->
-                val label = "Tập \${index + 1}/\${uris.size}"
-                try {
-                    val result = FrameTextScanner(this).scan(uri) { percent, message ->
-                        val overall = ((index * 100 + percent) / uris.size).coerceIn(0, 100)
-                        runOnUiThread {
-                            progress.progress = overall
-                            status.text = "$label • $message"
-                        }
-                    }
-                    completed += "$label: \${result.tracks.size} nhóm chữ • \${result.reportFile.name}"
-                } catch (e: Exception) {
-                    failed += "$label: \${e.message ?: "Lỗi không xác định"}"
+        progress.isIndeterminate = true
+        WorkManager.getInstance(applicationContext).getWorkInfoByIdLiveData(request.id).observe(this) { info ->
+            if (info == null) return@observe
+            when (info.state) {
+                androidx.work.WorkInfo.State.RUNNING -> {
+                    progress.isIndeterminate = false
+                    progress.progress = info.progress.getInt("progress", 0)
+                    status.text = info.progress.getString("message") ?: "DICHVIDEO AI đang xử lý nền…"
                 }
-            }
-            runOnUiThread {
-                progress.visibility = android.view.View.GONE
-                progress.isIndeterminate = true
-                scanButton.isEnabled = true
-                status.text = "Quét hàng loạt xong: \${completed.size}/\${uris.size} tập thành công."
-                scanResultText.text = (completed + failed).joinToString("\n") +
-                    "\nLưu ý: đây là báo cáo OCR theo từng tập; chưa xóa chữ, dịch, tạo giọng Việt hoặc xuất phim."
+                androidx.work.WorkInfo.State.SUCCEEDED -> {
+                    progress.visibility = android.view.View.GONE
+                    status.text = info.outputData.getString("message") ?: "Tác vụ nền hoàn tất."
+                }
+                androidx.work.WorkInfo.State.FAILED -> {
+                    progress.visibility = android.view.View.GONE
+                    status.text = "Tác vụ nền lỗi: \${info.outputData.getString("error") ?: "Không rõ nguyên nhân"}"
+                }
+                androidx.work.WorkInfo.State.CANCELLED -> {
+                    progress.visibility = android.view.View.GONE
+                    status.text = "Tác vụ nền đã bị hủy."
+                }
+                else -> status.text = "Tác vụ đang chờ hệ thống chạy…"
             }
         }
     }
