@@ -235,13 +235,8 @@ class MainActivity : AppCompatActivity() {
             background = panelBackground(intArrayOf(0xFF0757B9.toInt(), 0xFF087FC5.toInt(), 0xFF13AFC5.toInt()), 20)
         }
         screenRoot.addView(hero, matchWrap().apply { topMargin = dp(8); bottomMargin = dp(10) })
-        addAction("01   NHẬP VIDEO                    ›\nChọn nhiều video hoặc nhập cả loạt từ điện thoại", { showSourceModule() })
-        addAction("02   DỊCH VIDEO                  ›\nQuét chữ Trung Quốc và quản lý bước dịch", { showTranslateModule() })
-        addAction("03   TÁCH VIDEO                  ›\nCắt một video theo mốc thời gian", { showSplitModule() })
-        addAction("04   GHÉP VIDEO                 ›\nNối nhiều clip theo thứ tự đã chọn", { showMergeModule() })
-        addAction("05   TÁC VỤ CHẠY NỀN          ›\nTheo dõi công việc đang xử lý", {
-            status.text = "Tác vụ được Android quản lý trong nền. Xem thông báo DICHVIDEO AI để theo dõi tiến độ."
-        })
+        addAction("01   DỊCH VIDEO                    ›\nNhập video, chọn giọng, chỉnh khung và xử lý", { showTranslateModule() })
+        addAction("02   GHÉP / TÁCH VIDEO             ›\nChọn nhiều video để ghép hoặc cắt từng đoạn", { showSplitMergeModule() })
         updateButton = Button(this).apply {
             text = "KIỂM TRA CẬP NHẬT"
             isAllCaps = false
@@ -337,6 +332,9 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, dp(12), 0, dp(8))
         }
         screenRoot.addView(selectedVideo, matchWrap())
+        addAction("01   NHẬP VIDEO / CHỌN NHIỀU TẬP", { showSourceModule() })
+        addAction("02   GIỌNG ĐỌC & PHỤ ĐỀ", { showVoiceSubtitleSettings() })
+        addAction("03   CHỈNH SỬA KHUNG & VỊ TRÍ DỊCH", { openLatestOcrReview() })
         scanButton = Button(this).apply {
             text = "Quét chữ Trung Quốc (OCR)"
             setOnClickListener { startChineseOcrScan() }
@@ -519,6 +517,13 @@ class MainActivity : AppCompatActivity() {
         startActivity(Intent(this, TextRemovalReviewActivity::class.java)
             .putExtra(TextRemovalReviewActivity.EXTRA_URI, uri)
             .putExtra(TextRemovalReviewActivity.EXTRA_REPORT, reportPath))
+    }
+
+    private fun showSplitMergeModule() {
+        resetScreen("GHÉP / TÁCH VIDEO", "Hai công cụ riêng trong cùng một khu vực.")
+        addAction("TÁCH VIDEO", { showSplitModule() })
+        addAction("GHÉP NHIỀU VIDEO", { showMergeModule() })
+        addBackButton()
     }
 
     private fun showSplitModule() {
