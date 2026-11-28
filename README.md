@@ -30,6 +30,8 @@ Mở repo bằng Android Studio hoặc dùng GitHub Actions workflow `Android CI
 
 Mã phiên bản được quản lý tại `app/build.gradle.kts`. Mỗi bản phát hành tăng `versionCode`; tạo GitHub Release và đính kèm APK có tên `DICHVIDEO.apk`.
 
-## Nghiên cứu tham khảo
+## Nhập và xử lý hàng loạt phim Hongguo
+
+Hướng phát triển cho luồng Hongguo → chọn một/nhiều/toàn bộ tập → tải/import hợp lệ → dịch từng tập → ghép phim dài được ghi tại [`docs/HONGGUO_BATCH_WORKFLOW.md`](docs/HONGGUO_BATCH_WORKFLOW.md). Hiện app mới có chọn nhiều video cục bộ, quét OCR hàng loạt theo thứ tự và ghép clip tương thích; chưa có bộ phân tích link Hongguo hoặc tải trực tiếp từ nền tảng.\n\n## Nghiên cứu tham khảo
 
 Danh sách phần mềm, dự án mã nguồn mở và quyết định tích hợp được ghi tại [`docs/REFERENCE_RESEARCH.md`](docs/REFERENCE_RESEARCH.md). Đây là tài liệu nghiên cứu; các mô hình và thư viện chỉ được tích hợp sau khi kiểm tra giấy phép và thử nghiệm thực tế.\n\nThiết kế xóa chữ và phục hồi nền (mask theo nét chữ, temporal background exposure, inpainting, giới hạn giấy phép) được ghi tại [`docs/MASK_RESTORATION_DESIGN.md`](docs/MASK_RESTORATION_DESIGN.md).
