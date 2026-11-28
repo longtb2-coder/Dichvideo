@@ -67,99 +67,165 @@ class MainActivity : AppCompatActivity() {
         checkUpdate(silent = true)
     }
 
+    private lateinit var screenRoot: LinearLayout
+
     private fun buildUi() {
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(24), dp(36), dp(24), dp(24))
+        val scroll = android.widget.ScrollView(this).apply {
+            isFillViewport = true
             setBackgroundColor(0xFF101820.toInt())
         }
+        screenRoot = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(20), dp(24), dp(20), dp(28))
+        }
+        scroll.addView(screenRoot, android.widget.ScrollView.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+        setContentView(scroll)
+        showHome()
+        getSharedPreferences("dichvideo", MODE_PRIVATE).getString("video_uri", null)?.let { saved ->
+            try { currentVideoUri = Uri.parse(saved); showVideo(currentVideoUri!!) } catch (_: Exception) { }
+        }
+    }
+
+    private fun resetScreen(titleText: String, subtitleText: String) {
+        screenRoot.removeAllViews()
         val title = TextView(this).apply {
-            text = "DICHVIDEO AI"
-            textSize = 28f
+            text = titleText
+            textSize = 26f
             setTextColor(0xFFFFFFFF.toInt())
             gravity = Gravity.CENTER
         }
         val subtitle = TextView(this).apply {
-            text = "Ba mô-đun độc lập: Dịch video • Tách video • Ghép video"
-            textSize = 15f
+            text = subtitleText
+            textSize = 14f
             setTextColor(0xFFB8C7D9.toInt())
             gravity = Gravity.CENTER
-            setPadding(0, dp(12), 0, dp(28))
+            setPadding(0, dp(8), 0, dp(18))
         }
         status = TextView(this).apply {
-            text = "Đang khởi tạo…"
-            textSize = 16f
+            text = "Sẵn sàng"
+            textSize = 14f
             setTextColor(0xFFEAF2F8.toInt())
             gravity = Gravity.CENTER
-            setPadding(0, dp(12), 0, dp(18))
+            setPadding(0, dp(8), 0, dp(12))
         }
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             visibility = android.view.View.GONE
             isIndeterminate = true
         }
+        screenRoot.addView(title, matchWrap())
+        screenRoot.addView(subtitle, matchWrap())
+        screenRoot.addView(status, matchWrap())
+        screenRoot.addView(progress, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(4)))
+    }
+
+    private fun addAction(label: String, onClick: () -> Unit) {
+        val button = Button(this).apply {
+            text = label
+            setOnClickListener { onClick() }
+        }
+        screenRoot.addView(button, matchWrap().apply { topMargin = dp(9) })
+    }
+
+    private fun addSectionNote(message: String) {
+        val note = TextView(this).apply {
+            text = message
+            textSize = 13f
+            setTextColor(0xFF9FB0C0.toInt())
+            gravity = Gravity.CENTER
+            setPadding(dp(4), dp(12), dp(4), dp(8))
+        }
+        screenRoot.addView(note, matchWrap())
+    }
+
+    private fun addBackButton() = addAction("← Quay về trang chủ", { showHome() })
+
+    private fun showHome() {
+        resetScreen("DICHVIDEO AI", "Chọn đúng mô-đun để thao tác riêng, giao diện gọn và không chồng chức năng.")
+        addAction("① Video nguồn\nChọn video / tải video", { showSourceModule() })
+        addAction("② Dịch video", { showTranslateModule() })
+        addAction("③ Tách video", { showSplitModule() })
+        addAction("④ Ghép video", { showMergeModule() })
+        addAction("Hàng đợi tác vụ nền", {
+            status.text = "Các tác vụ OCR, tách và ghép được quản lý bởi hàng đợi Android; xem thông báo DICHVIDEO AI để theo dõi."
+        })
         updateButton = Button(this).apply {
             text = "Kiểm tra cập nhật"
             setOnClickListener { checkUpdate(silent = false) }
         }
-        val pickVideoButton = Button(this).apply {
-            text = "Chọn video cho mô-đun Dịch video"
-            setOnClickListener { videoPicker.launch(arrayOf("video/*")) }
-        }
+        screenRoot.addView(updateButton, matchWrap().apply { topMargin = dp(16) })
+        addSectionNote("Tách và ghép hiện xử lý video cục bộ. Phần tải phim từ Hongguo và quy trình dịch hoàn chỉnh đang tiếp tục phát triển.")
+    }
+
+    private fun showSourceModule() {
+        resetScreen("VIDEO NGUỒN", "Quản lý video đầu vào — tách biệt khỏi xử lý dịch, tách và ghép.")
         selectedVideo = TextView(this).apply {
-            text = "Chưa chọn video"
+            text = currentVideoUri?.let { "Đã chọn: ${it.lastPathSegment ?: "video"}" } ?: "Chưa chọn video"
             textSize = 14f
-            setTextColor(0xFFB8C7D9.toInt())
+            setTextColor(0xFFEAF2F8.toInt())
             gravity = Gravity.CENTER
             setPadding(0, dp(14), 0, dp(8))
         }
-        scanButton = Button(this).apply {
-            text = "Dịch video · Bước hiện có: Quét chữ Trung Quốc (OCR)"
-            setOnClickListener { startChineseOcrScan() }
-        }
-        scanResultText = TextView(this).apply {
-            text = "Chưa có kết quả quét"
+        screenRoot.addView(selectedVideo, matchWrap())
+        addAction("Chọn video từ điện thoại", { videoPicker.launch(arrayOf("video/*")) })
+        addAction("Tải video / nhập liên kết phim", {
+            status.text = "Mô-đun tải Hongguo chưa được kết nối với nguồn tải hợp lệ. Hiện hãy chọn video đã tải hợp pháp từ điện thoại."
+        })
+        addSectionNote("Khi tính năng tải tập phim được tích hợp, danh sách tập và tải một tập / nhiều tập / cả bộ sẽ nằm riêng tại đây.")
+        addBackButton()
+    }
+
+    private fun showTranslateModule() {
+        resetScreen("DỊCH VIDEO", "Các thao tác dịch được gom tại đây; không lẫn với công cụ tách hoặc ghép.")
+        selectedVideo = TextView(this).apply {
+            text = currentVideoUri?.let { "Video hiện chọn: ${it.lastPathSegment ?: "video"}" } ?: "Chưa chọn video"
             textSize = 14f
             setTextColor(0xFFEAF2F8.toInt())
             gravity = Gravity.CENTER
             setPadding(0, dp(12), 0, dp(8))
         }
-        val info = TextView(this).apply {
-            text = "Tách/ghép có xử lý remux trên thiết bị với định dạng tương thích. Dịch video chưa có xóa chữ, giọng Việt hoặc xuất bản dịch."
-            textSize = 13f
-            setTextColor(0xFF9FB0C0.toInt())
+        screenRoot.addView(selectedVideo, matchWrap())
+        scanButton = Button(this).apply {
+            text = "Quét chữ Trung Quốc (OCR)"
+            setOnClickListener { startChineseOcrScan() }
+        }
+        screenRoot.addView(scanButton, matchWrap().apply { topMargin = dp(8) })
+        addAction("Quét OCR nhiều video / nhiều tập", { batchScanPicker.launch(arrayOf("video/*")) })
+        scanResultText = TextView(this).apply {
+            text = "Kết quả OCR sẽ hiển thị tại đây."
+            textSize = 14f
+            setTextColor(0xFFEAF2F8.toInt())
             gravity = Gravity.CENTER
-            setPadding(0, dp(28), 0, 0)
+            setPadding(0, dp(12), 0, dp(8))
         }
-        root.addView(title, matchWrap())
-        root.addView(subtitle, matchWrap())
-        root.addView(status, matchWrap())
-        root.addView(progress, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(4)))
-        root.addView(pickVideoButton, matchWrap().apply { topMargin = dp(10) })
-        root.addView(selectedVideo, matchWrap())
-        root.addView(scanButton, matchWrap().apply { topMargin = dp(10) })
-        val batchScanButton = Button(this).apply {
-            text = "Quét OCR nhiều tập (chuẩn bị dịch hàng loạt)"
-            setOnClickListener { batchScanPicker.launch(arrayOf("video/*")) }
+        screenRoot.addView(scanResultText, matchWrap())
+        addSectionNote("Hiện có OCR và báo cáo vùng chữ. Xóa chữ bằng tái tạo nền, dịch lời thoại, giọng Việt đồng bộ và xuất video dịch chưa hoàn thiện.")
+        addBackButton()
+    }
+
+    private fun showSplitModule() {
+        resetScreen("TÁCH VIDEO", "Chọn một video rồi xác định đoạn cần cắt.")
+        selectedVideo = TextView(this).apply {
+            text = currentVideoUri?.let { "Video hiện chọn: ${it.lastPathSegment ?: "video"}" } ?: "Chưa chọn video"
+            textSize = 14f
+            setTextColor(0xFFEAF2F8.toInt())
+            gravity = Gravity.CENTER
+            setPadding(0, dp(12), 0, dp(8))
         }
-        root.addView(batchScanButton, matchWrap().apply { topMargin = dp(8) })
-        root.addView(scanResultText, matchWrap())
-        val splitModuleButton = Button(this).apply {
-            text = "Tách video"
-            setOnClickListener { showSplitDialog() }
-        }
-        val mergeModuleButton = Button(this).apply {
-            text = "Ghép video"
-            setOnClickListener { mergePicker.launch(arrayOf("video/*")) }
-        }
-        root.addView(splitModuleButton, matchWrap().apply { topMargin = dp(10) })
-        root.addView(mergeModuleButton, matchWrap().apply { topMargin = dp(10) })
-        root.addView(updateButton, matchWrap().apply { topMargin = dp(18) })
-        root.addView(info, matchWrap())
-        setContentView(root)
-        getSharedPreferences("dichvideo", MODE_PRIVATE).getString("video_uri", null)?.let { saved ->
-            try { currentVideoUri = Uri.parse(saved); showVideo(currentVideoUri!!) } catch (_: Exception) { }
-        }
+        screenRoot.addView(selectedVideo, matchWrap())
+        addAction("Chọn video", { videoPicker.launch(arrayOf("video/*")) })
+        addAction("Đặt thời gian và tách", { showSplitDialog() })
+        addSectionNote("Tách hiện dùng cắt theo keyframe gần trước mốc; chưa cam kết chính xác từng khung hình.")
+        addBackButton()
+    }
+
+    private fun showMergeModule() {
+        resetScreen("GHÉP VIDEO", "Chọn từ hai clip trở lên theo đúng thứ tự bạn muốn ghép.")
+        addAction("Chọn các video để ghép", { mergePicker.launch(arrayOf("video/*")) })
+        addSectionNote("Ghép hiện remux khi các clip có codec và cấu trúc track tương thích. File xuất hiện trong thư mục Movies riêng của ứng dụng.")
+        addBackButton()
     }
 
     private fun showSplitDialog() {
