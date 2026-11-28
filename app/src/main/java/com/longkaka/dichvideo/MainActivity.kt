@@ -1,6 +1,7 @@
 package com.longkaka.dichvideo
 
 import android.app.Activity
+import android.media.MediaPlayer
 import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
@@ -41,6 +42,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var scanButton: Button
     private lateinit var scanResultText: TextView
     private var currentVideoUri: Uri? = null
+    private var ttsPreviewPath: String? = null
+    private var ttsPreviewPlayer: MediaPlayer? = null
     private val importedVideos = mutableListOf<Uri>()
     private val scanExecutor = Executors.newSingleThreadExecutor()
     private val sourceVideoPicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -368,9 +371,20 @@ class MainActivity : AppCompatActivity() {
         }
         screenRoot.addView(summary, matchWrap())
         addAction("CHỌN CÁCH ĐỌC", { chooseVoiceMode(settings.voiceMode) })
+        addAction("CÀI / TẢI GIỌNG TIẾNG VIỆT", {
+            status.text = "Mở cài đặt giọng đọc Android. Chọn bộ đọc tiếng Việt và tải giọng ngoại tuyến nếu thiết bị hỗ trợ."
+            startActivity(Intent(Settings.ACTION_TTS_SETTINGS))
+        })
+        addAction("TẠO GIỌNG ĐỌC THỬ", {
+            enqueueBackgroundJob(
+                Data.Builder().putString(MediaJobWorker.KEY_ACTION, MediaJobWorker.ACTION_TTS_SAMPLE).build(),
+                "Đã đưa tác vụ tạo giọng đọc thử vào hàng đợi nền."
+            )
+        })
+        addAction("NGHE GIỌNG ĐỌC MẪU VỪA TẠO", { playTtsPreview() })
         addAction("CHỌN KIỂU PHỤ ĐỀ", { chooseSubtitleMode(settings.subtitleMode) })
         addAction("ĐIỀU CHỈNH ÂM LƯỢNG", { showVoiceSubtitleVolumes(settings) })
-        addSectionNote("Mặc định thông minh: lời thoại ở dưới màn hình; chữ trên cảnh như biển hiệu được dịch tại vị trí chữ gốc. Cài đặt này đã được lưu, nhưng bộ nhận dạng lời thoại, TTS và xuất phụ đề vẫn đang được tích hợp; chưa tạo video dịch hoàn chỉnh.")
+        addSectionNote("Giọng đọc thử dùng bộ đọc tiếng Việt có sẵn trên điện thoại, không cần API trả phí. Nếu chưa có giọng Việt, hãy tải trong cài đặt Android. Đây mới là kiểm tra TTS; nhận dạng lời thoại, căn thời gian và ghép thành video dịch vẫn chưa hoàn thiện.")
         addBackButton()
     }
 
@@ -652,7 +666,13 @@ class MainActivity : AppCompatActivity() {
                             .putString("latest_ocr_review_manifest", info.outputData.getString("review_manifest_path"))
                             .apply()
                     }
-                    status.text = info.progress.getString("message") ?: info.outputData.getString("message") ?: "Tác vụ nền hoàn tất."
+                    val outputPath = info.outputData.getString("output_path")
+                    if (info.inputData.getString(MediaJobWorker.KEY_ACTION) == MediaJobWorker.ACTION_TTS_SAMPLE && !outputPath.isNullOrBlank()) {
+                        ttsPreviewPath = outputPath
+                        status.text = "Đã tạo giọng đọc thử. Bấm NGHE GIỌNG ĐỌC MẪU VỪA TẠO để nghe."
+                    } else {
+                        status.text = info.progress.getString("message") ?: info.outputData.getString("message") ?: "Tác vụ nền hoàn tất."
+                    }
                 }
                 androidx.work.WorkInfo.State.FAILED -> {
                     progress.visibility = android.view.View.GONE
@@ -749,6 +769,38 @@ class MainActivity : AppCompatActivity() {
                 updateButton.isEnabled = true
             }
         }
+    }
+
+    private fun playTtsPreview() {
+        val path = ttsPreviewPath
+        if (path.isNullOrBlank() || !java.io.File(path).isFile) {
+            status.text = "Chưa có file giọng đọc thử. Hãy bấm TẠO GIỌNG ĐỌC THỬ trước."
+            return
+        }
+        try {
+            ttsPreviewPlayer?.release()
+            ttsPreviewPlayer = MediaPlayer().apply {
+                setDataSource(path)
+                setOnCompletionListener { player ->
+                    player.release()
+                    if (ttsPreviewPlayer === player) ttsPreviewPlayer = null
+                }
+                prepare()
+                start()
+            }
+            status.text = "Đang phát giọng đọc thử tiếng Việt."
+        } catch (e: Exception) {
+            ttsPreviewPlayer?.release()
+            ttsPreviewPlayer = null
+            status.text = "Không phát được file giọng đọc: ${e.message}"
+        }
+    }
+
+    override fun onDestroy() {
+        try { ttsPreviewPlayer?.release() } catch (_: Exception) { }
+        ttsPreviewPlayer = null
+        scanExecutor.shutdown()
+        super.onDestroy()
     }
 
     private fun matchWrap() = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
