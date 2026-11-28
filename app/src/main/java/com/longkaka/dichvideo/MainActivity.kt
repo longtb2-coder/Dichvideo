@@ -211,7 +211,7 @@ class MainActivity : AppCompatActivity() {
         enqueueBackgroundJob(
             Data.Builder().putString(MediaJobWorker.KEY_ACTION, MediaJobWorker.ACTION_MERGE)
                 .putStringArray(MediaJobWorker.KEY_URIS, uris.map { it.toString() }.toTypedArray()).build(),
-            "Đã đưa ghép \${uris.size} clip vào hàng đợi nền theo thứ tự chọn."
+            "Đã đưa ghép ${uris.size} clip vào hàng đợi nền theo thứ tự chọn."
         )
     }
 
@@ -223,7 +223,7 @@ class MainActivity : AppCompatActivity() {
         enqueueBackgroundJob(
             Data.Builder().putString(MediaJobWorker.KEY_ACTION, MediaJobWorker.ACTION_OCR_BATCH)
                 .putStringArray(MediaJobWorker.KEY_URIS, uris.map { it.toString() }.toTypedArray()).build(),
-            "Đã đưa quét OCR \${uris.size} tập vào hàng đợi nền. Chuyển ứng dụng không làm mất tác vụ."
+            "Đã đưa quét OCR ${uris.size} tập vào hàng đợi nền. Chuyển ứng dụng không làm mất tác vụ."
         )
     }
 
@@ -251,7 +251,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 androidx.work.WorkInfo.State.FAILED -> {
                     progress.visibility = android.view.View.GONE
-                    status.text = "Tác vụ nền lỗi: \${info.outputData.getString("error") ?: "Không rõ nguyên nhân"}"
+                    status.text = "Tác vụ nền lỗi: ${info.outputData.getString("error") ?: "Không rõ nguyên nhân"}"
                 }
                 androidx.work.WorkInfo.State.CANCELLED -> {
                     progress.visibility = android.view.View.GONE
