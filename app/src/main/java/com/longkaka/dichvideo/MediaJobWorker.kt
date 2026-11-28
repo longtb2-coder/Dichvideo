@@ -106,9 +106,11 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
             setProgressAsync(Data.Builder().putInt("progress", 60 + percent * 39 / 100)
                 .putString("message", message).build())
         }
-        val message = "Đã quét ${scan.sampledFrames} khung hình, nhận diện ${scan.detections.size} vùng chữ và dịch ${translated} nội dung. Báo cáo: ${scan.reportFile.absolutePath}"
+        val timelineFile = TranslatedOcrTimelineBuilder.build(applicationContext, scan.reportFile)
+        val message = "Đã quét ${scan.sampledFrames} khung hình, nhận diện ${scan.detections.size} vùng chữ, dịch ${translated} nội dung và tạo timeline phụ đề. Báo cáo: ${scan.reportFile.absolutePath}"
         setProgressAsync(Data.Builder().putInt("progress", 100).putString("message", message).build())
         return Data.Builder().putString("message", message).putString("report_path", scan.reportFile.absolutePath)
+            .putString("timeline_path", timelineFile.absolutePath)
             .putInt("translated_count", translated).build()
     }
 
