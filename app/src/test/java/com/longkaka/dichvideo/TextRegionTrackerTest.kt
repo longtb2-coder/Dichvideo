@@ -38,6 +38,14 @@ class TextRegionTrackerTest {
     }
 
     @Test
+    fun repeatedIdenticalTextInSameFrameIsNotCollapsed() {
+        val tracks = TextRegionTracker.group(
+            listOf(observation(0, x = 100), observation(0, x = 1200))
+        )
+        assertEquals(2, tracks.size)
+    }
+
+    @Test
     fun longGapStartsANewTrack() {
         val tracks = TextRegionTracker.group(
             listOf(observation(0), observation(5000)),
