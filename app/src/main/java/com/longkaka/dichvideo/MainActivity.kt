@@ -417,7 +417,9 @@ class MainActivity : AppCompatActivity() {
             .build()
         WorkManager.getInstance(applicationContext).enqueueUniqueWork("dichvideo_media_queue", ExistingWorkPolicy.APPEND_OR_REPLACE, request)
         status.text = message
-        scanResultText.text = "Tác vụ được lưu trong hàng đợi Android. Theo dõi thông báo DICHVIDEO AI; mở lại app để tiếp tục quản lý."
+        if (::scanResultText.isInitialized) {
+            scanResultText.text = "Tác vụ được lưu trong hàng đợi Android. Theo dõi thông báo DICHVIDEO AI; mở lại app để tiếp tục quản lý."
+        }
         progress.visibility = android.view.View.VISIBLE
         progress.isIndeterminate = true
         WorkManager.getInstance(applicationContext).getWorkInfoByIdLiveData(request.id).observe(this) { info ->
