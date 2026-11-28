@@ -1,6 +1,5 @@
 package com.longkaka.dichvideo
 
-import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -35,7 +34,7 @@ class DialogueTimelineTest {
 
     @Test fun timelineJsonRoundTripsAndRejectsInvalidSegments() {
         val root = DialogueTimelineCodec.toJson(listOf(dialogue, sign, dialogue.copy(endMs = 500)))
-        val decoded = DialogueTimelineCodec.fromJson(JSONObject(root.toString()))
+        val decoded = DialogueTimelineCodec.fromJson(root)
         assertEquals(2, decoded.size)
         assertEquals("d1", decoded[0].id)
         assertEquals(sign.sourceBox, decoded[1].sourceBox)
