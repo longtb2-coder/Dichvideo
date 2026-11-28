@@ -26,4 +26,4 @@ Mã phiên bản được quản lý tại `app/build.gradle.kts`. Mỗi bản p
 
 ## Nghiên cứu tham khảo
 
-Danh sách phần mềm, dự án mã nguồn mở và quyết định tích hợp được ghi tại [`docs/REFERENCE_RESEARCH.md`](docs/REFERENCE_RESEARCH.md). Đây là tài liệu nghiên cứu; các mô hình và thư viện chỉ được tích hợp sau khi kiểm tra giấy phép và thử nghiệm thực tế.
+Danh sách phần mềm, dự án mã nguồn mở và quyết định tích hợp được ghi tại [`docs/REFERENCE_RESEARCH.md`](docs/REFERENCE_RESEARCH.md). Đây là tài liệu nghiên cứu; các mô hình và thư viện chỉ được tích hợp sau khi kiểm tra giấy phép và thử nghiệm thực tế.\n\nThiết kế xóa chữ và phục hồi nền (mask theo nét chữ, temporal background exposure, inpainting, giới hạn giấy phép) được ghi tại [`docs/MASK_RESTORATION_DESIGN.md`](docs/MASK_RESTORATION_DESIGN.md).
