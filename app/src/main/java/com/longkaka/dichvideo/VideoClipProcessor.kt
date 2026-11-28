@@ -105,18 +105,17 @@ class VideoClipProcessor(private val context: Context) {
             require(baseTracks.isNotEmpty()) { "Video đầu tiên không có track hỗ trợ." }
             val baseMimes = baseTracks.map { first.getTrackFormat(it).getString(MediaFormat.KEY_MIME) ?: "" }
             extractors.forEachIndexed { fileIndex, ex ->
-                val mimes = (0 until ex.trackCount).mapNotNull { i ->
-                    ex.getTrackFormat(i).getString(MediaFormat.KEY_MIME)
-                }.filter { it.startsWith("video/") || it.startsWith("audio/") }
+                val sourceTrackIndices = (0 until ex.trackCount).filter { i ->
+                    val mime = ex.getTrackFormat(i).getString(MediaFormat.KEY_MIME) ?: ""
+                    mime.startsWith("video/") || mime.startsWith("audio/")
+                }
+                val mimes = sourceTrackIndices.map { ex.getTrackFormat(it).getString(MediaFormat.KEY_MIME) ?: "" }
                 require(mimes == baseMimes) {
-                    "Clip thứ ${fileIndex + 1} không cùng loại track với clip đầu. Hãy chuẩn hóa định dạng trước khi ghép."
+                    "Clip thứ ${fileIndex + 1} không cùng thứ tự/loại track với clip đầu. Hãy chuẩn hóa định dạng trước khi ghép."
                 }
                 baseTracks.forEachIndexed { trackOrder, baseIndex ->
                     val baseFormat = first.getTrackFormat(baseIndex)
-                    val currentFormat = ex.getTrackFormat((0 until ex.trackCount).first { idx ->
-                        ex.getTrackFormat(idx).getString(MediaFormat.KEY_MIME) == baseMimes[trackOrder]
-                    })
-                    val mime = baseMimes[trackOrder]
+                    val currentFormat = ex.getTrackFormat(sourceTrackIndices[trackOrder])
                     fun intOrMissing(format: MediaFormat, key: String): Int =
                         if (format.containsKey(key)) format.getInteger(key) else -1
                     require(intOrMissing(currentFormat, MediaFormat.KEY_SAMPLE_RATE) ==
@@ -124,6 +123,12 @@ class VideoClipProcessor(private val context: Context) {
                         intOrMissing(currentFormat, MediaFormat.KEY_CHANNEL_COUNT) ==
                         intOrMissing(baseFormat, MediaFormat.KEY_CHANNEL_COUNT)) {
                         "Thông số âm thanh không tương thích giữa các clip."
+                    }
+                    if (baseFormat.containsKey(MediaFormat.KEY_WIDTH) && currentFormat.containsKey(MediaFormat.KEY_WIDTH)) {
+                        require(baseFormat.getInteger(MediaFormat.KEY_WIDTH) == currentFormat.getInteger(MediaFormat.KEY_WIDTH) &&
+                            baseFormat.getInteger(MediaFormat.KEY_HEIGHT) == currentFormat.getInteger(MediaFormat.KEY_HEIGHT)) {
+                            "Độ phân giải giữa các clip không tương thích; cần chuẩn hóa trước khi ghép."
+                        }
                     }
                 }
             }
@@ -143,9 +148,8 @@ class VideoClipProcessor(private val context: Context) {
                 while (true) {
                     val track = ex.sampleTrackIndex
                     if (track < 0) break
-                    val mime = ex.getTrackFormat(track).getString(MediaFormat.KEY_MIME) ?: ""
-                    val outputIndex = baseMimes.indexOf(mime)
-                    if (outputIndex < 0) throw IllegalStateException("Track không tương thích.")
+                    val outputIndex = sourceTrackIndices.indexOf(track)
+                    if (outputIndex < 0) throw IllegalStateException("Không ánh xạ được track nguồn.")
                     buffer.clear()
                     val size = ex.readSampleData(buffer, 0)
                     if (size < 0) break
@@ -153,7 +157,12 @@ class VideoClipProcessor(private val context: Context) {
                     muxer.writeSampleData(outputTrackMap[outputIndex], buffer, info)
                     if (!ex.advance()) break
                 }
-                val duration = try { ex.getTrackFormat(sourceTrackIndices.first()).getLong(MediaFormat.KEY_DURATION) } catch (_: Exception) { 0L }
+                // Use the longest track duration (usually video) to avoid cumulative
+                // audio/video overlap when the first track is shorter than the clip.
+                val duration = sourceTrackIndices.maxOfOrNull { trackIndex ->
+                    try { ex.getTrackFormat(trackIndex).getLong(MediaFormat.KEY_DURATION) } catch (_: Exception) { 0L }
+                } ?: 0L
+                require(duration > 0L) { "Không đọc được thời lượng clip thứ ${fileIndex + 1}." }
                 offsetUs += duration
             }
             return Result(out, offsetUs)
