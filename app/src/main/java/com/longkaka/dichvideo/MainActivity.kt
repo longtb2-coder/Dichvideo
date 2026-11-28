@@ -169,7 +169,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, dp(14), 0, dp(8))
         }
         screenRoot.addView(selectedVideo, matchWrap())
-        addAction("Chọn video từ điện thoại", { videoPicker.launch(arrayOf("video/*")) })
+        addAction("Mở Hongguo trong DICHVIDEO AI", {\n            startActivity(Intent(this, HongguoBrowserActivity::class.java))\n        })\n        addAction("Chọn video từ điện thoại", { videoPicker.launch(arrayOf("video/*")) })
         val linkInput = EditText(this).apply {
             hint = "Dán liên kết tập phim / Hongguo"
             setTextColor(0xFFFFFFFF.toInt())
@@ -177,14 +177,15 @@ class MainActivity : AppCompatActivity() {
             setSingleLine(true)
         }
         screenRoot.addView(linkInput, matchWrap().apply { topMargin = dp(12) })
-        addAction("Tải video từ liên kết", {
-            status.text = if (linkInput.text.toString().trim().isEmpty()) {
-                "Hãy dán liên kết trước. Bộ tải Hongguo chưa được tích hợp nên hiện chưa thể tải tập từ liên kết."
+        addAction("Mở liên kết phim trong trình duyệt tích hợp", {
+            val link = linkInput.text.toString().trim()
+            if (link.isEmpty()) {
+                status.text = "Hãy dán link phim Hongguo trước."
             } else {
-                "Đã nhận liên kết trong giao diện. Bộ tải Hongguo chưa được tích hợp; chưa bắt đầu tải và không có video nào được tải xuống."
+                startActivity(Intent(this, HongguoBrowserActivity::class.java).putExtra(HongguoBrowserActivity.EXTRA_URL, link))
             }
         })
-        addSectionNote("Khu vực này dành cho chọn video, dán link, danh sách tập và tải một tập / nhiều tập / cả bộ. Tải từ liên kết hiện vẫn chưa hoạt động.")
+        addSectionNote("Hongguo mở trong trình duyệt tích hợp. Khi website cung cấp file tải trực tiếp và phát sinh thao tác tải, Android Download Manager sẽ tiếp tục tải nền. Link trang phim không tự động chuyển thành MP4; tải nhiều tập/cả bộ cần website hỗ trợ từng file hoặc danh sách tải.")
         addBackButton()
     }
 
