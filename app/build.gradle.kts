@@ -5,7 +5,8 @@ plugins {
 
 val signingStorePath = System.getenv("DICHVIDEO_STORE_FILE")
 
-android {    namespace = "com.longkaka.dichvideo"
+android {
+    namespace = "com.longkaka.dichvideo"
     compileSdk = 35
 
     defaultConfig {
