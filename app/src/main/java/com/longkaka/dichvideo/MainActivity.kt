@@ -109,7 +109,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, dp(12), 0, dp(8))
         }
         val info = TextView(this).apply {
-            text = "Bản nền ban đầu. Các mô-đun xử lý video sẽ được bổ sung và kiểm thử theo từng bước."
+            text = "Tách/ghép có xử lý remux trên thiết bị với định dạng tương thích. Dịch video chưa có xóa chữ, giọng Việt hoặc xuất bản dịch."
             textSize = 13f
             setTextColor(0xFF9FB0C0.toInt())
             gravity = Gravity.CENTER
