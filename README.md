@@ -12,7 +12,9 @@
 
 ## Ba chức năng chính
 
-Ứng dụng được tổ chức thành ba mô-đun độc lập: **Dịch video**, **Tách video**, và **Ghép video**. Tách/ghép cũng có thể dùng để chia phim dài thành các phần, xử lý từng phần rồi ghép lại theo đúng thứ tự gốc. Thiết kế chi tiết, điều kiện tương thích và tiêu chí kiểm thử nằm tại [`docs/VIDEO_SPLIT_MERGE_DESIGN.md`](docs/VIDEO_SPLIT_MERGE_DESIGN.md). Hiện phần tách/ghép đang ở giai đoạn thiết kế, chưa tuyên bố đã xuất video thực tế.
+Ứng dụng được tổ chức thành ba mô-đun độc lập: **Dịch video**, **Tách video**, và **Ghép video**. Bộ xử lý Android-native `MediaExtractor`/`MediaMuxer` và luồng giao diện tách/ghép đã được thêm vào repo. Tách dùng điểm bắt đầu/kết thúc theo giây; ghép chọn nhiều clip theo thứ tự chọn. Chỉ remux định dạng/track tương thích; chưa tự chuyển mã clip không tương thích. Đầu ra hiện nằm trong thư mục Movies riêng của app (`Android/data/.../files/Movies`). **Chưa xác nhận build CI hoặc kiểm thử phát đầu ra trên thiết bị**, vì vậy chưa coi tách/ghép là đã kiểm chứng hoàn toàn.
+
+Mô-đun **Dịch video** hiện mới có OCR và theo dõi vùng chữ; xóa chữ/inpainting, nhận diện lời thoại, dịch, TTS, phụ đề đồng bộ và xuất video dịch vẫn chưa được triển khai.
 
 ## Cập nhật trong ứng dụng
 
