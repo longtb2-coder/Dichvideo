@@ -39,7 +39,21 @@ class MainActivity : AppCompatActivity() {
     private lateinit var scanButton: Button
     private lateinit var scanResultText: TextView
     private var currentVideoUri: Uri? = null
+    private val importedVideos = mutableListOf<Uri>()
     private val scanExecutor = Executors.newSingleThreadExecutor()
+    private val sourceVideoPicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) {
+            uris.forEach { uri ->
+                try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
+                if (importedVideos.none { it.toString() == uri.toString() }) importedVideos.add(uri)
+            }
+            currentVideoUri = importedVideos.firstOrNull()
+            currentVideoUri?.let { getSharedPreferences("dichvideo", MODE_PRIVATE).edit().putString("video_uri", it.toString()).apply() }
+            saveImportedVideoList()
+            if (::selectedVideo.isInitialized) renderImportedVideos()
+            status.text = "Đã nhập thêm ${uris.size} video. Tổng cộng ${importedVideos.size} video đã lưu để xử lý sau."
+        }
+    }
     private val mergePicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.size >= 2) startMerge(uris)
         else if (uris.isNotEmpty()) status.text = "Hãy chọn ít nhất hai clip để ghép."
@@ -63,6 +77,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         updater = AppUpdater(this)
         buildUi()
+        restoreImportedVideoList()
         observeBackgroundQueue()
         if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
@@ -204,7 +219,7 @@ class MainActivity : AppCompatActivity() {
     private fun addBackButton() = addAction("← Quay về trang chủ", { showHome() })
 
     private fun showHome() {
-        resetScreen("Trung tâm xử lý video", "Tải phim, quét chữ và quản lý các công cụ trong một nơi.")
+        resetScreen("Trung tâm xử lý video", "Nhập video, xử lý và quản lý các công cụ trong một nơi.")
         val hero = TextView(this).apply {
             text = "DỊCH VIDEO TRUNG QUỐC\nNhanh gọn • Dễ dùng • Chạy nền"
             textSize = 17f
@@ -215,7 +230,7 @@ class MainActivity : AppCompatActivity() {
             background = panelBackground(intArrayOf(0xFF0757B9.toInt(), 0xFF087FC5.toInt(), 0xFF13AFC5.toInt()), 20)
         }
         screenRoot.addView(hero, matchWrap().apply { topMargin = dp(8); bottomMargin = dp(10) })
-        addAction("01   TẢI VIDEO / HONGGUO     ›\nMở trang phim hoặc chọn video từ điện thoại", { showSourceModule() })
+        addAction("01   NHẬP VIDEO                    ›\nChọn nhiều video hoặc nhập cả loạt từ điện thoại", { showSourceModule() })
         addAction("02   DỊCH VIDEO                  ›\nQuét chữ Trung Quốc và quản lý bước dịch", { showTranslateModule() })
         addAction("03   TÁCH VIDEO                  ›\nCắt một video theo mốc thời gian", { showSplitModule() })
         addAction("04   GHÉP VIDEO                 ›\nNối nhiều clip theo thứ tự đã chọn", { showMergeModule() })
@@ -234,36 +249,77 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showSourceModule() {
-        resetScreen("VIDEO NGUỒN", "Quản lý đầu vào — tách biệt khỏi xử lý dịch, tách và ghép.")
+        resetScreen("NHẬP VIDEO", "Chọn một video, nhiều video hoặc nhập cả loạt. Chưa chạy dịch ở bước này.")
         selectedVideo = TextView(this).apply {
-            text = currentVideoUri?.let { "Đã chọn: ${it.lastPathSegment ?: "video"}" } ?: "Chưa chọn video"
             textSize = 14f
             setTextColor(0xFFEAF2F8.toInt())
-            gravity = Gravity.CENTER
-            setPadding(0, dp(14), 0, dp(8))
+            gravity = Gravity.START
+            setPadding(dp(4), dp(14), dp(4), dp(8))
         }
         screenRoot.addView(selectedVideo, matchWrap())
-        addAction("Mở Hongguo trong DICHVIDEO AI", {
-            startActivity(Intent(this, HongguoBrowserActivity::class.java))
+        addAction("CHỌN NHIỀU VIDEO TỪ ĐIỆN THOẠI", {
+            sourceVideoPicker.launch(arrayOf("video/*"))
         })
-        addAction("Chọn video từ điện thoại", { videoPicker.launch(arrayOf("video/*")) })
-        val linkInput = EditText(this).apply {
-            hint = "Dán liên kết tập phim / Hongguo"
-            setTextColor(0xFFFFFFFF.toInt())
-            setHintTextColor(0xFF9FB0C0.toInt())
-            setSingleLine(true)
-        }
-        screenRoot.addView(linkInput, matchWrap().apply { topMargin = dp(12) })
-        addAction("Mở liên kết phim trong trình duyệt tích hợp", {
-            val link = linkInput.text.toString().trim()
-            if (link.isEmpty()) {
-                status.text = "Hãy dán link phim Hongguo trước."
-            } else {
-                startActivity(Intent(this, HongguoBrowserActivity::class.java).putExtra(HongguoBrowserActivity.EXTRA_URL, link))
-            }
+        addAction("XÓA DANH SÁCH ĐÃ NHẬP", {
+            importedVideos.clear()
+            currentVideoUri = null
+            getSharedPreferences("dichvideo", MODE_PRIVATE).edit()
+                .remove("video_uri").remove("source_video_manifest_id").apply()
+            renderImportedVideos()
+            status.text = "Đã xóa danh sách video đã nhập."
         })
-        addSectionNote("Hongguo mở trong trình duyệt tích hợp. Khi website cung cấp file tải trực tiếp và phát sinh thao tác tải, Android Download Manager sẽ tiếp tục tải nền. Link trang phim không tự động chuyển thành MP4; tải nhiều tập/cả bộ cần website hỗ trợ từng file hoặc danh sách tải.")
+        renderImportedVideos()
+        addSectionNote("Video được lưu vào danh sách đầu vào của ứng dụng để dùng cho bước dịch sau. Việc nhập video không tự tải từ website và không tự chạy OCR/dịch.")
         addBackButton()
+    }
+
+    private fun restoreImportedVideoList() {
+        val prefs = getSharedPreferences("dichvideo", MODE_PRIVATE)
+        val id = prefs.getString("source_video_manifest_id", null) ?: return
+        runCatching {
+            importedVideos.clear()
+            importedVideos.addAll(MediaJobManifestStore.read(this, id).map(Uri::parse))
+            currentVideoUri = importedVideos.firstOrNull()
+        }.onFailure {
+            prefs.edit().remove("source_video_manifest_id").apply()
+        }
+    }
+
+    private fun saveImportedVideoList() {
+        if (importedVideos.isEmpty()) return
+        val id = MediaJobManifestStore.save(this, importedVideos.map(Uri::toString))
+        getSharedPreferences("dichvideo", MODE_PRIVATE).edit()
+            .putString("source_video_manifest_id", id).apply()
+    }
+
+    private fun renderImportedVideos() {
+        if (!::selectedVideo.isInitialized) return
+        if (importedVideos.isEmpty()) {
+            selectedVideo.text = "Chưa có video nào được nhập."
+            return
+        }
+        val names = importedVideos.take(12).mapIndexed { index, uri ->
+            "${index + 1}. ${getVideoDisplayName(uri)}"
+        }
+        selectedVideo.text = buildString {
+            append("ĐÃ NHẬP ${importedVideos.size} VIDEO")
+            append("\n\n")
+            append(names.joinToString("\n"))
+            if (importedVideos.size > names.size) append("\n… và ${importedVideos.size - names.size} video khác")
+        }
+    }
+
+    private fun getVideoDisplayName(uri: Uri): String {
+        var name = uri.lastPathSegment ?: "Video"
+        var cursor: Cursor? = null
+        try {
+            cursor = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            if (cursor?.moveToFirst() == true) {
+                val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (index >= 0) name = cursor.getString(index) ?: name
+            }
+        } catch (_: Exception) { } finally { cursor?.close() }
+        return name
     }
 
     private fun showTranslateModule() {
