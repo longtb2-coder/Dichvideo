@@ -1,6 +1,7 @@
 package com.longkaka.dichvideo
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.net.Uri
 import android.content.ContentResolver
@@ -12,6 +13,7 @@ import android.provider.Settings
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
@@ -29,6 +31,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var scanResultText: TextView
     private var currentVideoUri: Uri? = null
     private val scanExecutor = Executors.newSingleThreadExecutor()
+    private val mergePicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.size >= 2) startMerge(uris)
+        else if (uris.isNotEmpty()) status.text = "Hãy chọn ít nhất hai clip để ghép."
+    }
     private val videoPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
@@ -119,17 +125,11 @@ class MainActivity : AppCompatActivity() {
         root.addView(scanResultText, matchWrap())
         val splitModuleButton = Button(this).apply {
             text = "Tách video"
-            setOnClickListener {
-                status.text = "Mô-đun Tách video: cắt và xuất clip đang được triển khai; hiện chưa xuất video."
-                scanResultText.text = "Yêu cầu: đặt điểm cắt, xem các đoạn, xuất từng đoạn mà không sửa video gốc."
-            }
+            setOnClickListener { showSplitDialog() }
         }
         val mergeModuleButton = Button(this).apply {
             text = "Ghép video"
-            setOnClickListener {
-                status.text = "Mô-đun Ghép video: ghép và kiểm tra MP4 đang được triển khai; hiện chưa xuất video."
-                scanResultText.text = "Yêu cầu: chọn nhiều clip, sắp xếp thứ tự, ghép thành MP4 mới và kiểm tra phát được."
-            }
+            setOnClickListener { mergePicker.launch(arrayOf("video/*")) }
         }
         root.addView(splitModuleButton, matchWrap().apply { topMargin = dp(10) })
         root.addView(mergeModuleButton, matchWrap().apply { topMargin = dp(10) })
