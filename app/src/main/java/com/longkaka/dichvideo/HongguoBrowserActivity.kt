@@ -208,10 +208,18 @@ class HongguoBrowserActivity : AppCompatActivity() {
         val js = """(function(){
           function meta(name){var e=document.querySelector('meta[property="'+name+'"],meta[name="'+name+'"]');return e?(e.content||''):'';}
           function clean(v){return String(v||'').replace(/\s+/g,' ').trim().slice(0,1200);}
-          var title=clean(meta('og:title')||document.querySelector('h1')?.innerText||document.title);
-          var desc=clean(meta('og:description')||meta('description'));
+          function routerData(){try{if(window._ROUTER_DATA)return window._ROUTER_DATA;var e=document.querySelector('script#__ROUTER_DATA__');if(e)return JSON.parse(e.textContent||'{}');}catch(x){}return null;}
+          function findSeries(node,depth){if(!node||depth>7)return null;if(Array.isArray(node)){for(var i=0;i<node.length;i++){var a=findSeries(node[i],depth+1);if(a)return a;}return null;}if(typeof node!=='object')return null;
+            if(node.seriesDetail&&typeof node.seriesDetail==='object')return node.seriesDetail;
+            if(node.series_name||node.seriesName)return node;
+            var keys=Object.keys(node);for(var j=0;j<keys.length;j++){var b=findSeries(node[keys[j]],depth+1);if(b)return b;}return null;}
+          var router=routerData(),series=findSeries(router,0)||{};
+          var title=clean(series.series_name||series.seriesName||meta('og:title')||document.querySelector('h1')?.innerText||document.title);
+          var desc=clean(series.series_intro||series.introduction||series.description||series.desc||series.abstract||meta('og:description')||meta('description'));
           var headings=Array.from(document.querySelectorAll('h1,h2')).map(function(e){return clean(e.innerText)}).filter(Boolean).slice(0,5);
-          var count=(document.body.innerText.match(/(?:全|共)\s*\\d+\s*(?:集|话)/)||[])[0]||'';
+          var count=(document.body.innerText.match(/(?:全|共)\s*\d+\s*(?:集|话)/)||[])[0]||'';
+          var total=series.accessible_episode_cnt||series.episode_count||series.total_episode||((series.vid_list&&series.vid_list.length)||0);
+          if(!count&&total)count='共'+total+'集';
           var controls=Array.from(document.querySelectorAll('button,a,[role="button"]')).map(function(e){return clean(e.innerText||e.getAttribute('aria-label')||e.title)}).filter(function(v){return v&&/[\u3400-\u9fff]/.test(v)}).slice(0,24);
           return JSON.stringify({title:title,description:desc,headings:headings.join(' · '),episodeCount:count,controls:controls,url:location.href});
         })()"""
