@@ -61,7 +61,7 @@ object TextRegionTracker {
                 observation.frameWidth, observation.frameHeight
             )
             val candidate = tracks
-                .filter { observation.timeMs - it.last.timeMs in 0..maxGapMs }
+                .filter { it.last.timeMs < observation.timeMs && observation.timeMs - it.last.timeMs <= maxGapMs }
                 .mapNotNull { track ->
                     val score = matchScore(track.last, sample)
                     if (score >= MATCH_THRESHOLD) track to score else null
