@@ -44,6 +44,9 @@ class MainActivity : AppCompatActivity() {
     private val batchScanPicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) startBatchOcr(uris)
     }
+    private val notificationPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (!granted) status.text = "Bạn đã từ chối thông báo. Tác vụ nền vẫn được hệ thống quản lý, nhưng tiến độ có thể không hiện trên thanh thông báo."
+    }
     private val videoPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
@@ -58,6 +61,9 @@ class MainActivity : AppCompatActivity() {
         updater = AppUpdater(this)
         buildUi()
         observeBackgroundQueue()
+        if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        }
         checkUpdate(silent = true)
     }
 
