@@ -71,6 +71,7 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
             if (failures.isEmpty()) "" else " • Lỗi: ${failures.joinToString("; ")}"
         return Data.Builder().putString("message", summary.take(9000))
             .putString("report_path", reports.firstOrNull())
+            .putString("source_uri", uriStrings.firstOrNull())
             .putInt("success_count", reports.size).putInt("failure_count", failures.size).build()
     }
 
