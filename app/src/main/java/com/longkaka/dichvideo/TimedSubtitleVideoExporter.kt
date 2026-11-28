@@ -136,7 +136,7 @@ class TimedSubtitleVideoExporter(private val context: Context) {
         return actualDuration to audio
     }
 
-    private class TimedSubtitleOverlay(private val cues: List<SubtitleCue>) : CanvasOverlay() {
+    private class TimedSubtitleOverlay(private val cues: List<SubtitleCue>) : CanvasOverlay(true) {
         private var canvasWidth = 1080
         private var canvasHeight = 1920
         private val backgroundPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xB9000000.toInt() }
