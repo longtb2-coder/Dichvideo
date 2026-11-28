@@ -28,6 +28,7 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.Data
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
+import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 class MainActivity : AppCompatActivity() {
@@ -338,18 +339,7 @@ class MainActivity : AppCompatActivity() {
         }
         screenRoot.addView(scanButton, matchWrap().apply { topMargin = dp(8) })
         addAction("Quét OCR nhiều video / nhiều tập", { batchScanPicker.launch(arrayOf("video/*")) })
-        addAction("DUYỆT VÙNG CHỮ ĐÃ QUÉT", {
-            val reportPath = getSharedPreferences("dichvideo", MODE_PRIVATE).getString("latest_ocr_report_path", null)
-            val savedUri = getSharedPreferences("dichvideo", MODE_PRIVATE).getString("latest_ocr_source_uri", null)
-            val uri = savedUri?.let(Uri::parse) ?: currentVideoUri
-            if (reportPath.isNullOrBlank() || uri == null || !java.io.File(reportPath).isFile) {
-                status.text = "Chưa có báo cáo OCR để duyệt. Hãy chọn video và quét OCR trước."
-            } else {
-                startActivity(Intent(this, TextRemovalReviewActivity::class.java)
-                    .putExtra(TextRemovalReviewActivity.EXTRA_URI, uri.toString())
-                    .putExtra(TextRemovalReviewActivity.EXTRA_REPORT, reportPath))
-            }
-        })
+        addAction("DUYỆT VÙNG CHỮ ĐÃ QUÉT", { openLatestOcrReview() })
         addAction("Quét và dịch chữ Trung Quốc sang tiếng Việt", { startOcrTranslate() })
         scanResultText = TextView(this).apply {
             text = "Kết quả OCR sẽ hiển thị tại đây."
@@ -361,6 +351,54 @@ class MainActivity : AppCompatActivity() {
         screenRoot.addView(scanResultText, matchWrap())
         addSectionNote("Hiện có OCR và báo cáo vùng chữ. Xóa chữ bằng tái tạo nền, dịch lời thoại, giọng Việt đồng bộ và xuất video dịch chưa hoàn thiện.")
         addBackButton()
+    }
+
+    private fun openLatestOcrReview() {
+        val prefs = getSharedPreferences("dichvideo", MODE_PRIVATE)
+        val manifestPath = prefs.getString("latest_ocr_review_manifest", null)
+        if (!manifestPath.isNullOrBlank() && java.io.File(manifestPath).isFile) {
+            try {
+                val items = JSONObject(java.io.File(manifestPath).readText(Charsets.UTF_8)).optJSONArray("items")
+                if (items != null && items.length() > 0) {
+                    val valid = (0 until items.length()).mapNotNull { index ->
+                        val item = items.optJSONObject(index) ?: return@mapNotNull null
+                        val uri = item.optString("sourceUri")
+                        val report = item.optString("reportPath")
+                        if (uri.isBlank() || report.isBlank() || !java.io.File(report).isFile) null else uri to report
+                    }
+                    if (valid.size == 1) {
+                        launchTextReview(valid[0].first, valid[0].second)
+                    } else if (valid.size > 1) {
+                        val names = valid.mapIndexed { index, pair ->
+                            "${index + 1}. ${getVideoDisplayName(Uri.parse(pair.first))}"
+                        }.toTypedArray()
+                        AlertDialog.Builder(this)
+                            .setTitle("Chọn video cần duyệt")
+                            .setItems(names) { _, which -> launchTextReview(valid[which].first, valid[which].second) }
+                            .setNegativeButton("Đóng", null)
+                            .show()
+                    } else {
+                        status.text = "Danh sách báo cáo OCR không còn hợp lệ. Hãy quét lại video."
+                    }
+                    return
+                }
+            } catch (e: Exception) {
+                status.text = "Không đọc được danh sách báo cáo: ${e.message}"
+                return
+            }
+        }
+        val reportPath = prefs.getString("latest_ocr_report_path", null)
+        val savedUri = prefs.getString("latest_ocr_source_uri", null)
+        val uri = savedUri ?: currentVideoUri?.toString()
+        if (reportPath.isNullOrBlank() || uri.isNullOrBlank() || !java.io.File(reportPath).isFile) {
+            status.text = "Chưa có báo cáo OCR để duyệt. Hãy chọn video và quét OCR trước."
+        } else launchTextReview(uri, reportPath)
+    }
+
+    private fun launchTextReview(uri: String, reportPath: String) {
+        startActivity(Intent(this, TextRemovalReviewActivity::class.java)
+            .putExtra(TextRemovalReviewActivity.EXTRA_URI, uri)
+            .putExtra(TextRemovalReviewActivity.EXTRA_REPORT, reportPath))
     }
 
     private fun showSplitModule() {
@@ -505,6 +543,7 @@ class MainActivity : AppCompatActivity() {
                         getSharedPreferences("dichvideo", MODE_PRIVATE).edit()
                             .putString("latest_ocr_report_path", path)
                             .putString("latest_ocr_source_uri", info.outputData.getString("source_uri"))
+                            .putString("latest_ocr_review_manifest", info.outputData.getString("review_manifest_path"))
                             .apply()
                     }
                     status.text = info.progress.getString("message") ?: info.outputData.getString("message") ?: "Tác vụ nền hoàn tất."
