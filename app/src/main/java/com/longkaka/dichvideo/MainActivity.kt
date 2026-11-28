@@ -282,6 +282,7 @@ class MainActivity : AppCompatActivity() {
         }
         screenRoot.addView(scanButton, matchWrap().apply { topMargin = dp(8) })
         addAction("Quét OCR nhiều video / nhiều tập", { batchScanPicker.launch(arrayOf("video/*")) })
+        addAction("Quét và dịch chữ Trung Quốc sang tiếng Việt", { startOcrTranslate() })
         scanResultText = TextView(this).apply {
             text = "Kết quả OCR sẽ hiển thị tại đây."
             textSize = 14f
@@ -489,6 +490,20 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+
+    private fun startOcrTranslate() {
+        val uri = currentVideoUri
+        if (uri == null) {
+            status.text = "Trước tiên hãy chọn video phim."
+            videoPicker.launch(arrayOf("video/*"))
+            return
+        }
+        enqueueBackgroundJob(
+            Data.Builder().putString(MediaJobWorker.KEY_ACTION, MediaJobWorker.ACTION_OCR_TRANSLATE)
+                .putString(MediaJobWorker.KEY_URI, uri.toString()).build(),
+            "Đã đưa tác vụ quét và dịch chữ trong hình vào hàng đợi nền."
+        )
+    }
 
     private fun startChineseOcrScan() {
         val uri = currentVideoUri
