@@ -486,7 +486,7 @@ class HongguoBrowserActivity : AppCompatActivity() {
             val reason = result?.optString("reason").orEmpty()
             val ep = queue.getOrNull(queueIndex)
             val observed = synchronized(observedMediaUrls) { observedMediaUrls.toList() }
-            val candidate = (listOf(direct) + observed).firstOrNull { it.isNotBlank() && isDirectVideo(it) && (ep?.videoId.isNullOrBlank() || it.contains(ep!!.videoId!!)) }.orEmpty()
+            val candidate = (listOf(direct) + observed).firstOrNull { it.isNotBlank() && isDirectVideo(it) && (it == direct || observed.size == 1 || ep?.videoId.isNullOrBlank() || it.contains(ep!!.videoId!!)) }.orEmpty()
             if (ep != null && candidate.isNotBlank()) {
                 val mime = when (candidate.substringBefore('?').substringAfterLast('.', "").lowercase()) {
                     "webm" -> "video/webm"
