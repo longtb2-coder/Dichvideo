@@ -340,7 +340,7 @@ class MainActivity : AppCompatActivity() {
         }
         screenRoot.addView(scanButton, matchWrap().apply { topMargin = dp(8) })
         addAction("Quét OCR nhiều video / nhiều tập", { batchScanPicker.launch(arrayOf("video/*")) })
-        addAction("DUYỆT VÙNG CHỮ ĐÃ QUÉT", { openLatestOcrReview() })
+        addAction("CHỈNH SỬA KHUNG & VỊ TRÍ DỊCH", { openLatestOcrReview() })
         addAction("Quét và dịch chữ Trung Quốc sang tiếng Việt", { startOcrTranslate() })
         addAction("GIỌNG ĐỌC & PHỤ ĐỀ", { showVoiceSubtitleSettings() })
         scanResultText = TextView(this).apply {
@@ -351,7 +351,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, dp(12), 0, dp(8))
         }
         screenRoot.addView(scanResultText, matchWrap())
-        addSectionNote("Hiện có OCR và báo cáo vùng chữ. Xóa chữ bằng tái tạo nền, dịch lời thoại, giọng Việt đồng bộ và xuất video dịch chưa hoàn thiện.")
+        addSectionNote("Mục chỉnh sửa dùng để chọn khung chữ và căn vị trí hiển thị bản dịch trên hình; không phải nơi sửa câu chữ bản dịch. Hãy quét OCR trước để mở khung chỉnh sửa.")
         addBackButton()
     }
 
