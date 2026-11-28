@@ -42,3 +42,12 @@ Segment metadata must include a stable project ID, source URI/display name, sour
 - Unit-test cut-point validation, segment ordering and manifest round-trip.
 - CI compilation/tests are not a substitute for real-device playback tests. Test short clips, clips with audio, portrait video, variable frame rate, non-keyframe cut points, mixed input resolutions, and cancellation.
 - Do not mark splitting/merging as complete until an exported sample is inspected and played on Android.
+
+
+## Implementation checkpoint (2026-11-28)
+
+- Added VideoClipProcessor using Android MediaExtractor/MediaMuxer for direct split and compatible remux merge.
+- The Split UI accepts start/end seconds and writes a new MP4; the source remains unchanged. Since this is stream-copy, the first frame may begin at the preceding sync/keyframe and cuts are not frame-accurate.
+- The Merge UI selects multiple clips; their selected order is used. It rejects different track MIME/layout or incompatible audio parameters rather than attempting a potentially corrupt merge.
+- Outputs are currently app-specific external Movies files (Android/data/<app>/files/Movies), not automatically added to the public Gallery.
+- Not yet validated: Android CI build, real-device sample playback, variable-frame-rate behavior, timestamp continuity, output duration/audio sync, and public Gallery export. This is a first remux implementation for compatible media, not a universal transcoder.
