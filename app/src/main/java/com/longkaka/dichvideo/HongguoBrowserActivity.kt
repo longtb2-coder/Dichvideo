@@ -191,12 +191,12 @@ class HongguoBrowserActivity : AppCompatActivity() {
         val js = """(function(){
           function readRouter(){
             if(window._ROUTER_DATA) return window._ROUTER_DATA;
-            var html=document.documentElement.innerHTML, m=html.match(/(?:window\\.)?_ROUTER_DATA\\s*=\\s*(\\{)/);
+            var html=document.documentElement.innerHTML, m=html.match(/(?:window\.)?_ROUTER_DATA\s*=\s*(\{)/);
             if(!m) return null;
             var start=m.index+m[0].length-1, depth=0, quote=false, esc=false;
             for(var i=start;i<html.length;i++){
               var ch=html[i];
-              if(quote){if(esc)esc=false;else if(ch==='\\\\')esc=true;else if(ch==='"')quote=false;}
+              if(quote){if(esc)esc=false;else if(ch==='\\')esc=true;else if(ch==='"')quote=false;}
               else if(ch==='"')quote=true;
               else if(ch==='{')depth++;
               else if(ch==='}' && --depth===0){try{return JSON.parse(html.slice(start,i+1));}catch(e){return null;}}
@@ -212,15 +212,15 @@ class HongguoBrowserActivity : AppCompatActivity() {
           if(data){
             var detail=data.seriesDetail, sid=String(detail.series_id||data.series_id||'');
             var vids=detail.vid_list.map(String), count=Number(detail.accessible_episode_cnt);
-            if(/^\\d{1,30}$/.test(sid)&&vids.length&&vids.every(function(v){return /^\\d{1,30}$/.test(v); })){
+            if(/^\d{1,30}$/.test(sid)&&vids.length&&vids.every(function(v){return /^\d{1,30}$/.test(v); })){
               return JSON.stringify({kind:'series',title:String(detail.series_name||document.title||'Phim'),seriesId:sid,
                 accessibleCount:Number.isFinite(count)&&count>=0?Math.min(count,vids.length):null,
                 episodes:vids.map(function(v,i){return {title:'Tập '+(i+1),vid:v,url:'https://hongguoduanju.com/player/'+sid+'/'+v};})});
             }
           }
-          var re=/(第\\s*)?\\d+\\s*(集|话|期)|episode\\s*\\d+|tap\\s*\\d+/i, out=[], seen={};
+          var re=/(第\s*)?\d+\s*(集|话|期)|episode\s*\d+|tap\s*\d+/i, out=[], seen={};
           document.querySelectorAll('a[href]').forEach(function(a){
-            var t=(a.innerText||a.textContent||a.getAttribute('aria-label')||'').trim().replace(/\\s+/g,' ');
+            var t=(a.innerText||a.textContent||a.getAttribute('aria-label')||'').trim().replace(/\s+/g,' ');
             var h=a.href;
             if(!t||!h||!re.test(t)||seen[h]||!/^https?:/i.test(h)) return;
             seen[h]=1; out.push({title:t.slice(0,80),url:h});
@@ -296,9 +296,9 @@ class HongguoBrowserActivity : AppCompatActivity() {
           var expectedVid=__VID__, result={url:'',reason:'NO_PUBLIC_MP4'};
           function readRouter(){
             if(window._ROUTER_DATA)return window._ROUTER_DATA;
-            var html=document.documentElement.innerHTML,m=html.match(/(?:window\\.)?_ROUTER_DATA\\s*=\\s*(\\{)/);
+            var html=document.documentElement.innerHTML,m=html.match(/(?:window\.)?_ROUTER_DATA\s*=\s*(\{)/);
             if(!m)return null;var start=m.index+m[0].length-1,depth=0,q=false,e=false;
-            for(var i=start;i<html.length;i++){var ch=html[i];if(q){if(e)e=false;else if(ch==='\\\\')e=true;else if(ch==='"')q=false;}
+            for(var i=start;i<html.length;i++){var ch=html[i];if(q){if(e)e=false;else if(ch==='\\')e=true;else if(ch==='"')q=false;}
               else if(ch==='"')q=true;else if(ch==='{')depth++;else if(ch==='}'&&--depth===0){try{return JSON.parse(html.slice(start,i+1));}catch(x){return null;}}}
             return null;
           }
