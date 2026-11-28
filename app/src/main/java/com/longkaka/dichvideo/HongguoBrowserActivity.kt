@@ -48,7 +48,7 @@ class HongguoBrowserActivity : AppCompatActivity() {
         }
         address = EditText(this).apply {
             hint = "Địa chỉ Hongguo hoặc link phim"
-            singleLine = true
+            isSingleLine = true
             setTextColor(0xFFFFFFFF.toInt())
             setHintTextColor(0xFF9FB0C0.toInt())
             textSize = 13f
