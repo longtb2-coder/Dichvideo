@@ -25,7 +25,7 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
                 ACTION_MERGE -> runMerge(inputData.getStringArray(KEY_URIS)?.toList() ?: emptyList())
                 else -> return Result.failure()
             }
-            Result.success()
+            Result.success(Data.Builder().putString("message", "Tác vụ nền đã hoàn tất.").build())
         } catch (e: Exception) {
             Result.failure(Data.Builder().putString("error", e.message ?: "Tác vụ nền thất bại").build())
         }
@@ -39,11 +39,11 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
             val result = FrameTextScanner(applicationContext).scan(uri) { percent, message ->
                 val overall = ((index * 100 + percent) / uriStrings.size).coerceIn(0, 100)
                 setProgressAsync(Data.Builder().putInt("progress", overall)
-                    .putString("message", "Tập \${index + 1}/\${uriStrings.size}: $message").build())
-                setForegroundAsync(foregroundInfo("Tập \${index + 1}/\${uriStrings.size} • $percent%"))
+                    .putString("message", "Tập ${index + 1}/${uriStrings.size}: $message").build())
+                setForegroundAsync(foregroundInfo("Tập ${index + 1}/${uriStrings.size} • $percent%"))
             }
             setProgressAsync(Data.Builder().putInt("progress", ((index + 1) * 100 / uriStrings.size))
-                .putString("message", "Đã quét \${index + 1}/\${uriStrings.size} tập • \${result.reportFile.name}").build())
+                .putString("message", "Đã quét ${index + 1}/${uriStrings.size} tập • ${result.reportFile.name}").build())
         }
     }
 
@@ -52,13 +52,13 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
         val start = inputData.getLong(KEY_START_MS, -1L)
         val end = inputData.getLong(KEY_END_MS, -1L)
         val result = VideoClipProcessor(applicationContext).split(uri, start, end)
-        setProgressAsync(Data.Builder().putInt("progress", 100).putString("message", "Đã tách: \${result.file.name}").build())
+        setProgressAsync(Data.Builder().putInt("progress", 100).putString("message", "Đã tách: ${result.file.name}").build())
     }
 
     private fun runMerge(uriStrings: List<String>) {
         require(uriStrings.size >= 2) { "Chọn ít nhất hai clip." }
         val result = VideoClipProcessor(applicationContext).merge(uriStrings.map(Uri::parse))
-        setProgressAsync(Data.Builder().putInt("progress", 100).putString("message", "Đã ghép: \${result.file.name}").build())
+        setProgressAsync(Data.Builder().putInt("progress", 100).putString("message", "Đã ghép: ${result.file.name}").build())
     }
 
     private fun foregroundInfo(text: String): ForegroundInfo {
