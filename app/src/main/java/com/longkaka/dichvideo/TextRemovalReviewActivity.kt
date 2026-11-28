@@ -103,23 +103,23 @@ class TextRemovalReviewActivity : Activity() {
         maskTools.addView(Button(this).apply {
             text = "TÔ MẶT NẠ"
             isAllCaps = false
-            setOnClickListener { overlay.setEraseMode(false); Toast.makeText(this@TextRemovalReviewActivity, "Chạm và kéo trên nét chữ để thêm mặt nạ.", Toast.LENGTH_SHORT).show() }
+            setOnClickListener { overlay.setBrushEraseMode(false); Toast.makeText(this@TextRemovalReviewActivity, "Chạm và kéo trên nét chữ để thêm mặt nạ.", Toast.LENGTH_SHORT).show() }
         }, weightParams())
         maskTools.addView(Button(this).apply {
             text = "TẨY MẶT NẠ"
             isAllCaps = false
-            setOnClickListener { overlay.setEraseMode(true); Toast.makeText(this@TextRemovalReviewActivity, "Chạm và kéo để bỏ phần mặt nạ đã tô.", Toast.LENGTH_SHORT).show() }
+            setOnClickListener { overlay.setBrushEraseMode(true); Toast.makeText(this@TextRemovalReviewActivity, "Chạm và kéo để bỏ phần mặt nạ đã tô.", Toast.LENGTH_SHORT).show() }
         }, weightParams())
         maskTools.addView(Button(this).apply {
             text = "HOÀN TÁC"
             isAllCaps = false
-            setOnClickListener { overlay.undoStroke() }
+            setOnClickListener { overlay.undoLastBrushStroke() }
         }, weightParams())
         root.addView(maskTools, fullParams())
         root.addView(Button(this).apply {
             text = "XÓA MẶT NẠ CỦA VÙNG NÀY"
             isAllCaps = false
-            setOnClickListener { overlay.clearStrokes() }
+            setOnClickListener { overlay.clearBrushStrokes() }
         }, fullParams())
         root.addView(TextView(this).apply {
             text = "Tô sát theo nét chữ, tránh mặt/người và vật thể. Mặt nạ chỉ được lưu để xử lý ở bước phục hồi; chưa xóa pixel video."
@@ -428,9 +428,9 @@ class TextRemovalReviewActivity : Activity() {
             setFrame(width, height)
         }
 
-        fun setEraseMode(value: Boolean) { eraseMode = value }
-        fun undoStroke() { if (strokes.isNotEmpty()) { strokes.removeAt(strokes.lastIndex); invalidate() } }
-        fun clearStrokes() { strokes.clear(); current = null; invalidate() }
+        fun setBrushEraseMode(value: Boolean) { eraseMode = value }
+        fun undoLastBrushStroke() { if (strokes.isNotEmpty()) { strokes.removeAt(strokes.lastIndex); invalidate() } }
+        fun clearBrushStrokes() { strokes.clear(); current = null; invalidate() }
 
         fun loadStrokes(array: JSONArray) {
             strokes.clear()
