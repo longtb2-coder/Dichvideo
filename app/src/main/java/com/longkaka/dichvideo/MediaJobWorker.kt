@@ -27,6 +27,7 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
                 ACTION_OCR_BATCH -> runBatchOcr(readUriStrings())
                 ACTION_OCR_TRANSLATE -> runOcrAndTranslate()
                 ACTION_TTS_SAMPLE -> runTtsSample()
+                ACTION_EXPORT_SUBTITLES -> runSubtitleExport()
                 ACTION_SPLIT -> runSplit()
                 ACTION_MERGE -> runMerge(readUriStrings())
                 else -> return Result.failure()
@@ -132,6 +133,23 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
             .putString("output_path", output.absolutePath).build()
     }
 
+    private fun runSubtitleExport(): Data {
+        val uri = inputData.getString(KEY_URI)?.let(Uri::parse) ?: error("Thiếu video nguồn.")
+        val timelinePath = inputData.getString(KEY_TIMELINE_PATH)?.takeIf { it.isNotBlank() }
+            ?: error("Thiếu file timeline lời thoại/phụ đề.")
+        val mode = runCatching {
+            SubtitleMode.valueOf(inputData.getString(KEY_SUBTITLE_MODE) ?: SubtitleMode.SMART_HYBRID.name)
+        }.getOrDefault(SubtitleMode.SMART_HYBRID)
+        val result = TimedSubtitleVideoExporter(applicationContext).export(uri, File(timelinePath), mode) { percent, message ->
+            setProgressAsync(Data.Builder().putInt("progress", percent).putString("message", message).build())
+        }
+        return Data.Builder().putString("job_action", ACTION_EXPORT_SUBTITLES)
+            .putString("message", "Đã xuất video phụ đề: ${result.file.absolutePath}")
+            .putString("output_path", result.file.absolutePath)
+            .putLong("output_duration_ms", result.durationMs)
+            .putBoolean("output_has_audio", result.hasAudio).build()
+    }
+
     private fun runSplit(): Data {
         val uri = inputData.getString(KEY_URI)?.let(Uri::parse) ?: error("Thiếu video nguồn.")
         val start = inputData.getLong(KEY_START_MS, -1L)
@@ -176,11 +194,14 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
         const val KEY_PROCESS_PROFILE = "processing_profile"
         const val KEY_START_MS = "start_ms"
         const val KEY_END_MS = "end_ms"
+        const val KEY_TIMELINE_PATH = "timeline_path"
+        const val KEY_SUBTITLE_MODE = "subtitle_mode"
         const val ACTION_OCR_BATCH = "ocr_batch"
         const val ACTION_OCR_TRANSLATE = "ocr_translate"
         const val ACTION_TTS_SAMPLE = "tts_sample"
         const val ACTION_SPLIT = "split"
         const val ACTION_MERGE = "merge"
+        const val ACTION_EXPORT_SUBTITLES = "export_subtitles"
         private const val CHANNEL = "dichvideo_media_jobs"
         private const val NOTIFICATION_ID = 4701
     }
