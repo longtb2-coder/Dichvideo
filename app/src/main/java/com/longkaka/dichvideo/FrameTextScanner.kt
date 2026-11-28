@@ -19,7 +19,7 @@ class FrameTextScanner(private val context: Context) {
         val timeMs: Long, val text: String, val left: Int, val top: Int,
         val right: Int, val bottom: Int, val frameWidth: Int, val frameHeight: Int
     )
-    data class ScanResult(val durationMs: Long, val sampledFrames: Int, val detections: List<Detection>, val reportFile: File)
+    data class ScanResult(val durationMs: Long, val sampledFrames: Int, val detections: List<Detection>, val tracks: List<TextRegionTracker.Track>, val reportFile: File)
 
     fun scan(uri: Uri, onProgress: (Int, String) -> Unit): ScanResult {
         val retriever = MediaMetadataRetriever()
@@ -62,19 +62,19 @@ class FrameTextScanner(private val context: Context) {
                 timeMs += stepMs
             }
             onProgress(100, "Đã quét $sampled khung hình")
-            return ScanResult(durationMs, sampled, found, writeReport(durationMs, sampled, found))
+            val tracks = TextRegionTracker.group(found.map { d ->\n                TextRegionTracker.Observation(d.timeMs, d.text, d.left, d.top, d.right, d.bottom, d.frameWidth, d.frameHeight)\n            })\n            return ScanResult(durationMs, sampled, found, tracks, writeReport(durationMs, sampled, found, tracks))
         } finally {
             try { recognizer.close() } catch (_: Exception) { }
             retriever.release()
         }
     }
 
-    private fun writeReport(durationMs: Long, sampled: Int, items: List<Detection>): File {
+    private fun writeReport(durationMs: Long, sampled: Int, items: List<Detection>, tracks: List<TextRegionTracker.Track>): File {
         val json = JSONObject()
             .put("schemaVersion", 1)
             .put("durationMs", durationMs)
             .put("sampledFrames", sampled)
-            .put("detectionCount", items.size)
+            .put("detectionCount", items.size)\n            .put("trackCount", tracks.size)
             .put("note", "OCR detection only. No pixels have been removed or altered.")
         val array = JSONArray()
         items.forEach { d ->
