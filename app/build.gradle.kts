@@ -15,8 +15,10 @@ android {
         versionName = "1.0.0"
     }
 
+    buildFeatures { buildConfig = true }
+
     buildTypes {
-        debug { applicationIdSuffix = ".debug"; versionNameSuffix = "-debug" }
+        debug { }
         release {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
