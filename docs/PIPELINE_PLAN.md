@@ -43,3 +43,10 @@ This is the implementation contract for the app. A stage is not considered done 
 ## Separate video utilities (2026-11-28)
 
 The app navigation has three distinct functions: **Dịch video**, **Tách video**, and **Ghép video**. Splitting and merging are optional utilities and can support the long-video workflow (split → process each part → merge by original segment index). Detailed media requirements and validation gates are in `docs/VIDEO_SPLIT_MERGE_DESIGN.md`. These utilities are not implemented or verified yet; do not show a success state or claim a usable exported clip until the Android media implementation and sample playback tests are complete.
+
+## Implementation update (2026-11-28)
+
+- Added an on-device ML Kit Chinese-to-Vietnamese text translation stage for OCR results. It downloads the language model on demand and does not require an API key or per-request cloud service.
+- Added a background action "Quét và dịch chữ Trung Quốc sang tiếng Việt". It scans the selected video, translates OCR detections and tracked text labels, and writes translatedText fields into the existing JSON report.
+- This stage translates **visible text detected in frames only**. It does not transcribe dialogue/audio, remove original Chinese pixels, synthesize Vietnamese speech, render subtitles, or export a translated movie. Those remain separate stages and must not be represented as complete.
+- Device verification is still required: first model download needs internet and storage; translation quality, runtime, battery use, and memory must be measured on representative Hongguo drama clips.
