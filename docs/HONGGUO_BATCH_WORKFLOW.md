@@ -33,3 +33,15 @@ A third-party online extractor is not a built-in free solution: service availabi
 - Merge: source or translated episodes merge in episode-number order; output is reopened and duration/track presence validated.
 - Large series: bounded memory, no loading all video bytes into RAM, progress and cancel controls.
 - Privacy: no upload to remote services unless user explicitly chooses and sees what is sent.
+
+
+## Background execution
+
+Long-running OCR batch, split, and merge requests are submitted to WorkManager as a sequential unique-work chain. The worker promotes itself to a foreground operation with a persistent Android progress notification, and writes progress to WorkManager's stored WorkInfo. Leaving the app/activity does not cancel the queued work; the Activity observes tagged work when reopened.
+
+Important Android constraints:
+- The user must not force-stop the app or explicitly cancel the work.
+- OEM battery management may defer background execution; users may need to allow unrestricted battery use for reliable long jobs.
+- Android may stop/retry work after process/device conditions. Current OCR job restarts the current batch if interrupted; per-episode report files remain, but automatic resume-from-last-episode is still a follow-up.
+- Foreground data-sync jobs have Android version/runtime restrictions. Background completion must be tested on the user's Android device and target OS before claiming reliability.
+- Downloading from Hongguo is not implemented yet. When added, it must use WorkManager/foreground execution and persist per-episode download state, rather than tying downloads to an Activity.
