@@ -17,6 +17,7 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import java.util.concurrent.Executors
 
 class MainActivity : AppCompatActivity() {
     private lateinit var status: TextView
@@ -24,9 +25,14 @@ class MainActivity : AppCompatActivity() {
     private lateinit var progress: ProgressBar
     private lateinit var updater: AppUpdater
     private lateinit var selectedVideo: TextView
+    private lateinit var scanButton: Button
+    private lateinit var scanResultText: TextView
+    private var currentVideoUri: Uri? = null
+    private val scanExecutor = Executors.newSingleThreadExecutor()
     private val videoPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
+            currentVideoUri = uri
             getSharedPreferences("dichvideo", MODE_PRIVATE).edit().putString("video_uri", uri.toString()).apply()
             showVideo(uri)
         }
@@ -85,6 +91,17 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER
             setPadding(0, dp(14), 0, dp(8))
         }
+        scanButton = Button(this).apply {
+            text = "Quét chữ Trung Quốc (OCR)"
+            setOnClickListener { startChineseOcrScan() }
+        }
+        scanResultText = TextView(this).apply {
+            text = "Chưa có kết quả quét"
+            textSize = 14f
+            setTextColor(0xFFEAF2F8.toInt())
+            gravity = Gravity.CENTER
+            setPadding(0, dp(12), 0, dp(8))
+        }
         val info = TextView(this).apply {
             text = "Bản nền ban đầu. Các mô-đun xử lý video sẽ được bổ sung và kiểm thử theo từng bước."
             textSize = 13f
@@ -98,11 +115,13 @@ class MainActivity : AppCompatActivity() {
         root.addView(progress, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(4)))
         root.addView(pickVideoButton, matchWrap().apply { topMargin = dp(10) })
         root.addView(selectedVideo, matchWrap())
+        root.addView(scanButton, matchWrap().apply { topMargin = dp(10) })
+        root.addView(scanResultText, matchWrap())
         root.addView(updateButton, matchWrap().apply { topMargin = dp(18) })
         root.addView(info, matchWrap())
         setContentView(root)
         getSharedPreferences("dichvideo", MODE_PRIVATE).getString("video_uri", null)?.let { saved ->
-            try { showVideo(Uri.parse(saved)) } catch (_: Exception) { }
+            try { currentVideoUri = Uri.parse(saved); showVideo(currentVideoUri!!) } catch (_: Exception) { }
         }
     }
 
@@ -143,6 +162,47 @@ class MainActivity : AppCompatActivity() {
                         updateButton.text = "Thử kiểm tra lại"
                         updateButton.setOnClickListener { checkUpdate(silent = false) }
                     }
+                }
+            }
+        }
+    }
+
+
+    private fun startChineseOcrScan() {
+        val uri = currentVideoUri
+        if (uri == null) {
+            status.text = "Trước tiên hãy chọn video phim."
+            return
+        }
+        scanButton.isEnabled = false
+        progress.visibility = android.view.View.VISIBLE
+        progress.isIndeterminate = false
+        progress.progress = 0
+        status.text = "Đang chuẩn bị quét chữ Trung Quốc…"
+        scanResultText.text = "OCR chạy trên thiết bị; video gốc không bị thay đổi."
+        scanExecutor.execute {
+            try {
+                val result = FrameTextScanner(this).scan(uri) { percent, message ->
+                    runOnUiThread {
+                        progress.progress = percent
+                        status.text = message
+                    }
+                }
+                runOnUiThread {
+                    progress.visibility = android.view.View.GONE
+                    progress.isIndeterminate = true
+                    scanButton.isEnabled = true
+                    val count = result.detections.size
+                    scanResultText.text = "Kết quả OCR: $count vùng chữ Trung Quốc trong ${result.sampledFrames} khung hình.\nBáo cáo lưu trong ứng dụng: ${result.reportFile.name}\nLưu ý: bước này mới phát hiện và ghi tọa độ; chưa xóa chữ hoặc xuất video."
+                    status.text = if (count > 0) "Quét hoàn tất. Có dữ liệu vùng chữ để phát triển bước phục hồi nền." else "Quét hoàn tất nhưng chưa nhận diện được chữ Trung Quốc ở các khung đã lấy mẫu."
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    progress.visibility = android.view.View.GONE
+                    progress.isIndeterminate = true
+                    scanButton.isEnabled = true
+                    status.text = "Quét OCR thất bại: ${e.message ?: "Lỗi không xác định"}"
+                    scanResultText.text = "Kiểm tra video có thể đọc được và thử lại."
                 }
             }
         }
