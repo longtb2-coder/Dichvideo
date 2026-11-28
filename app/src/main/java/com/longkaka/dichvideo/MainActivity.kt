@@ -343,6 +343,7 @@ class MainActivity : AppCompatActivity() {
         addAction("03   QUÉT CHỮ / TẠO KHUNG DỊCH", { startChineseOcrScan() })
         addAction("04   CHỈNH SỬA KHUNG & VỊ TRÍ DỊCH", { openLatestOcrReview() })
         addAction("05   QUÉT VÀ DỊCH CHỮ TRÊN HÌNH", { startOcrTranslate() })
+        addAction("06   XUẤT VIDEO PHỤ ĐỀ ĐÃ DỊCH", { startSubtitleExport() })
         addAction("QUÉT OCR HÀNG LOẠT NHIỀU TẬP", { batchScanPicker.launch(arrayOf("video/*")) })
         scanResultText = TextView(this).apply {
             text = "Tiến độ và kết quả tác vụ sẽ hiển thị tại đây."
@@ -675,6 +676,10 @@ class MainActivity : AppCompatActivity() {
                             .putString("latest_ocr_review_manifest", info.outputData.getString("review_manifest_path"))
                             .apply()
                     }
+                    info.outputData.getString("timeline_path")?.let { timeline ->
+                        getSharedPreferences("dichvideo", MODE_PRIVATE).edit()
+                            .putString("latest_timeline_path", timeline).apply()
+                    }
                     val outputPath = info.outputData.getString("output_path")
                     if (info.outputData.getString("job_action") == MediaJobWorker.ACTION_TTS_SAMPLE && !outputPath.isNullOrBlank()) {
                         ttsPreviewPath = outputPath
@@ -750,6 +755,28 @@ class MainActivity : AppCompatActivity() {
             Data.Builder().putString(MediaJobWorker.KEY_ACTION, MediaJobWorker.ACTION_OCR_TRANSLATE)
                 .putString(MediaJobWorker.KEY_URI, uri.toString()).build(),
             "Đã đưa tác vụ quét và dịch chữ trong hình vào hàng đợi nền."
+        )
+    }
+
+    private fun startSubtitleExport() {
+        val uri = currentVideoUri
+        if (uri == null) {
+            status.text = "Trước tiên hãy nhập/chọn video."
+            return
+        }
+        val timelinePath = getSharedPreferences("dichvideo", MODE_PRIVATE)
+            .getString("latest_timeline_path", null)
+        if (timelinePath.isNullOrBlank() || !java.io.File(timelinePath).isFile) {
+            status.text = "Chưa có timeline phụ đề. Hãy chạy bước 05 QUÉT VÀ DỊCH CHỮ TRÊN HÌNH trước."
+            return
+        }
+        val mode = VoiceSubtitleSettingsStore.load(this).subtitleMode
+        enqueueBackgroundJob(
+            Data.Builder().putString(MediaJobWorker.KEY_ACTION, MediaJobWorker.ACTION_EXPORT_SUBTITLES)
+                .putString(MediaJobWorker.KEY_URI, uri.toString())
+                .putString(MediaJobWorker.KEY_TIMELINE_PATH, timelinePath)
+                .putString(MediaJobWorker.KEY_SUBTITLE_MODE, mode.name).build(),
+            "Đã đưa xuất video phụ đề vào hàng đợi nền. Âm thanh gốc sẽ được giữ nguyên ở bước này."
         )
     }
 
