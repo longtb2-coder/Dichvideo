@@ -42,11 +42,16 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
         uriStrings.forEachIndexed { index, raw ->
             if (isStopped) throw InterruptedException("Tác vụ đã bị dừng.")
             val uri = Uri.parse(raw)
+            var lastProgressStep = -1
             val result = FrameTextScanner(applicationContext).scan(uri) { percent, message ->
                 val overall = ((index * 100 + percent) / uriStrings.size).coerceIn(0, 100)
-                setProgressAsync(Data.Builder().putInt("progress", overall)
-                    .putString("message", "Tập ${index + 1}/${uriStrings.size}: $message").build())
-                setForegroundAsync(foregroundInfo("Tập ${index + 1}/${uriStrings.size} • $percent%"))
+                val step = percent / 4
+                if (step != lastProgressStep) {
+                    lastProgressStep = step
+                    setProgressAsync(Data.Builder().putInt("progress", overall)
+                        .putString("message", "Tập ${index + 1}/${uriStrings.size}: $message").build())
+                    setForegroundAsync(foregroundInfo("Tập ${index + 1}/${uriStrings.size} • $percent%"))
+                }
             }
             setProgressAsync(Data.Builder().putInt("progress", ((index + 1) * 100 / uriStrings.size))
                 .putString("message", "Đã quét ${index + 1}/${uriStrings.size} tập • ${result.reportFile.name}").build())
