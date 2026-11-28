@@ -5,10 +5,12 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
@@ -97,6 +99,32 @@ class TextRemovalReviewActivity : Activity() {
         previewContainer.addView(preview, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         previewContainer.addView(overlay, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         root.addView(previewContainer, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(220)))
+        val maskTools = row()
+        maskTools.addView(Button(this).apply {
+            text = "TÔ MẶT NẠ"
+            isAllCaps = false
+            setOnClickListener { overlay.setEraseMode(false); Toast.makeText(this@TextRemovalReviewActivity, "Chạm và kéo trên nét chữ để thêm mặt nạ.", Toast.LENGTH_SHORT).show() }
+        }, weightParams())
+        maskTools.addView(Button(this).apply {
+            text = "TẨY MẶT NẠ"
+            isAllCaps = false
+            setOnClickListener { overlay.setEraseMode(true); Toast.makeText(this@TextRemovalReviewActivity, "Chạm và kéo để bỏ phần mặt nạ đã tô.", Toast.LENGTH_SHORT).show() }
+        }, weightParams())
+        maskTools.addView(Button(this).apply {
+            text = "HOÀN TÁC"
+            isAllCaps = false
+            setOnClickListener { overlay.undoStroke() }
+        }, weightParams())
+        root.addView(maskTools, fullParams())
+        root.addView(Button(this).apply {
+            text = "XÓA MẶT NẠ CỦA VÙNG NÀY"
+            isAllCaps = false
+            setOnClickListener { overlay.clearStrokes() }
+        }, fullParams())
+        root.addView(TextView(this).apply {
+            text = "Tô sát theo nét chữ, tránh mặt/người và vật thể. Mặt nạ chỉ được lưu để xử lý ở bước phục hồi; chưa xóa pixel video."
+            textSize = 12f; setTextColor(0xFFFFD180.toInt()); setPadding(0, dp(5), 0, dp(8))
+        })
         heading = TextView(this).apply {
             textSize = 15f; setTextColor(0xFF75DDF2.toInt()); setPadding(0, dp(10), 0, dp(6))
         }
@@ -189,6 +217,8 @@ class TextRemovalReviewActivity : Activity() {
         val r = saved?.optDouble("right", baseR) ?: baseR
         val b = saved?.optDouble("bottom", baseB) ?: baseB
         left.setText(l.toString()); top.setText(t.toString()); right.setText(r.toString()); bottom.setText(b.toString())
+        overlay.setFrame(width, height)
+        overlay.loadStrokes(saved?.optJSONArray("maskStrokes") ?: JSONArray())
         loadFrame(first)
         renderTrackList()
     }
@@ -232,6 +262,8 @@ class TextRemovalReviewActivity : Activity() {
             .put("endMs", (to * 1000).toLong())
             .put("left", l).put("top", t).put("right", r).put("bottom", b)
             .put("coordinateSpace", "normalized_0_1")
+            .put("maskStrokes", overlay.strokesToJson())
+            .put("maskType", "user_brush_glyph_mask")
         if (showToast) Toast.makeText(this, "Đã lưu duyệt vùng ${selectedIndex + 1}.", Toast.LENGTH_SHORT).show()
         renderTrackList()
     }
@@ -254,13 +286,16 @@ class TextRemovalReviewActivity : Activity() {
                     .put("right", sample.optDouble("right", 0.0) / fw)
                     .put("bottom", sample.optDouble("bottom", 0.0) / fh)
                     .put("coordinateSpace", "normalized_0_1")
+                    .put("maskStrokes", JSONArray())
+                    .put("maskType", "none_unreviewed")
             }
         }
         val approved = decisions.values.count { it.optBoolean("approved") }
         val array = JSONArray()
         decisions.toSortedMap().values.forEach { array.put(it) }
         val output = JSONObject()
-            .put("schemaVersion", 1)
+            .put("schemaVersion", 2)
+            .put("maskSchema", "normalized_frame_strokes_v1")
             .put("sourceUri", sourceUri.toString())
             .put("sourceReport", intent.getStringExtra(EXTRA_REPORT))
             .put("mode", "review")
@@ -268,6 +303,7 @@ class TextRemovalReviewActivity : Activity() {
             .put("runtime", "hybrid")
             .put("approvedCount", approved)
             .put("trackCount", tracks.size)
+            .put("maskAuthoring", "manual_brush_only_no_restoration")
             .put("tracks", array)
         val dir = File(filesDir, "text_removal_reviews").apply { mkdirs() }
         val file = File(dir, "review_${System.currentTimeMillis()}.json")
@@ -288,38 +324,135 @@ class TextRemovalReviewActivity : Activity() {
     }
 
     private inner class BoxOverlayView : View(this@TextRemovalReviewActivity) {
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFFFF5252.toInt()
-            style = Paint.Style.STROKE
-            strokeWidth = dp(2).toFloat()
-        }
+        private data class BrushPoint(val x: Float, val y: Float)
+        private data class BrushStroke(val erase: Boolean, val width: Float, val points: MutableList<BrushPoint>)
+        private val strokes = mutableListOf<BrushStroke>()
+        private var current: BrushStroke? = null
+        private var eraseMode = false
         private var l = 0.0
         private var t = 0.0
         private var r = 0.0
         private var b = 0.0
         private var frameW = 1
         private var frameH = 1
+        private val boxPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFFFF5252.toInt()
+            style = Paint.Style.STROKE
+            strokeWidth = dp(2).toFloat()
+        }
+        private val maskPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xA6FFCA28.toInt()
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        private val clearPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+            xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR)
+        }
 
-        fun setBox(left: Double, top: Double, right: Double, bottom: Double, width: Int, height: Int) {
-            l = left; t = top; r = right; b = bottom
+        init { setLayerType(View.LAYER_TYPE_SOFTWARE, null) }
+
+        fun setFrame(width: Int, height: Int) {
             frameW = width.coerceAtLeast(1); frameH = height.coerceAtLeast(1)
             invalidate()
         }
 
+        fun setBox(left: Double, top: Double, right: Double, bottom: Double, width: Int, height: Int) {
+            l = left; t = top; r = right; b = bottom
+            setFrame(width, height)
+        }
+
+        fun setEraseMode(value: Boolean) { eraseMode = value }
+        fun undoStroke() { if (strokes.isNotEmpty()) { strokes.removeAt(strokes.lastIndex); invalidate() } }
+        fun clearStrokes() { strokes.clear(); current = null; invalidate() }
+
+        fun loadStrokes(array: JSONArray) {
+            strokes.clear()
+            for (i in 0 until array.length()) {
+                val obj = array.optJSONObject(i) ?: continue
+                val pointsJson = obj.optJSONArray("points") ?: continue
+                val points = mutableListOf<BrushPoint>()
+                for (j in 0 until pointsJson.length()) {
+                    val p = pointsJson.optJSONObject(j) ?: continue
+                    points += BrushPoint(p.optDouble("x", 0.0).toFloat().coerceIn(0f, 1f),
+                        p.optDouble("y", 0.0).toFloat().coerceIn(0f, 1f))
+                }
+                if (points.isNotEmpty()) strokes += BrushStroke(obj.optBoolean("erase"),
+                    obj.optDouble("width", 0.012).toFloat().coerceIn(0.001f, 0.15f), points)
+            }
+            invalidate()
+        }
+
+        fun strokesToJson(): JSONArray {
+            val result = JSONArray()
+            strokes.forEach { stroke ->
+                val points = JSONArray()
+                stroke.points.forEach { p -> points.put(JSONObject().put("x", p.x).put("y", p.y)) }
+                result.put(JSONObject().put("erase", stroke.erase).put("width", stroke.width).put("points", points))
+            }
+            return result
+        }
+
+        private fun frameTransform(): FloatArray {
+            val scale = minOf(width.toFloat() / frameW, height.toFloat() / frameH)
+            return floatArrayOf(scale, (width - frameW * scale) / 2f, (height - frameH * scale) / 2f)
+        }
+
+        private fun pathFor(stroke: BrushStroke, transform: FloatArray): Path {
+            val path = Path()
+            stroke.points.forEachIndexed { index, point ->
+                val x = transform[1] + point.x * frameW * transform[0]
+                val y = transform[2] + point.y * frameH * transform[0]
+                if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            return path
+        }
+
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
-            val scale = minOf(width.toFloat() / frameW, height.toFloat() / frameH)
-            val drawnW = frameW * scale
-            val drawnH = frameH * scale
-            val offsetX = (width - drawnW) / 2f
-            val offsetY = (height - drawnH) / 2f
+            val transform = frameTransform()
+            val layer = canvas.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), null)
+            strokes.forEach { stroke ->
+                val paint = if (stroke.erase) clearPaint else maskPaint
+                paint.strokeWidth = (stroke.width * frameW * transform[0]).coerceAtLeast(dp(2).toFloat())
+                canvas.drawPath(pathFor(stroke, transform), paint)
+            }
+            current?.let { stroke ->
+                maskPaint.strokeWidth = (stroke.width * frameW * transform[0]).coerceAtLeast(dp(2).toFloat())
+                canvas.drawPath(pathFor(stroke, transform), if (stroke.erase) clearPaint else maskPaint)
+            }
+            canvas.restoreToCount(layer)
             canvas.drawRect(
-                offsetX + (l * frameW * scale).toFloat(),
-                offsetY + (t * frameH * scale).toFloat(),
-                offsetX + (r * frameW * scale).toFloat(),
-                offsetY + (b * frameH * scale).toFloat(),
-                paint
+                transform[1] + (l * frameW * transform[0]).toFloat(),
+                transform[2] + (t * frameH * transform[0]).toFloat(),
+                transform[1] + (r * frameW * transform[0]).toFloat(),
+                transform[2] + (b * frameH * transform[0]).toFloat(), boxPaint
             )
+        }
+
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            val transform = frameTransform()
+            val x = ((event.x - transform[1]) / (frameW * transform[0])).coerceIn(0f, 1f)
+            val y = ((event.y - transform[2]) / (frameH * transform[0])).coerceIn(0f, 1f)
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    val brushWidth = (dp(18).toFloat() / (frameW * transform[0]).coerceAtLeast(1f)).coerceIn(0.001f, 0.15f)
+                    current = BrushStroke(eraseMode, brushWidth, mutableListOf(BrushPoint(x, y)))
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                    invalidate(); return true
+                }
+                MotionEvent.ACTION_MOVE -> { current?.points?.add(BrushPoint(x, y)); invalidate(); return true }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    current?.let { strokes += it }
+                    current = null
+                    parent?.requestDisallowInterceptTouchEvent(false)
+                    invalidate(); return true
+                }
+            }
+            return true
         }
     }
 
