@@ -64,7 +64,7 @@ class FrameTextScanner(private val context: Context) {
             onProgress(100, "Đã quét $sampled khung hình")
             val tracks = TextRegionTracker.group(found.map { d ->
                 TextRegionTracker.Observation(d.timeMs, d.text, d.left, d.top, d.right, d.bottom, d.frameWidth, d.frameHeight)
-            })
+            }, maxGapMs = max(3_600L, stepMs * 2))
             return ScanResult(durationMs, sampled, found, tracks, writeReport(durationMs, sampled, found, tracks))
         } finally {
             try { recognizer.close() } catch (_: Exception) { }
@@ -74,7 +74,7 @@ class FrameTextScanner(private val context: Context) {
 
     private fun writeReport(durationMs: Long, sampled: Int, items: List<Detection>, tracks: List<TextRegionTracker.Track>): File {
         val json = JSONObject()
-            .put("schemaVersion", 1)
+            .put("schemaVersion", 2)
             .put("durationMs", durationMs)
             .put("sampledFrames", sampled)
             .put("detectionCount", items.size)
@@ -93,6 +93,22 @@ class FrameTextScanner(private val context: Context) {
                     .put("bottom", d.bottom.toDouble() / d.frameHeight)))
         }
         json.put("detections", array)
+        val trackArray = JSONArray()
+        tracks.forEach { track ->
+            val samples = JSONArray()
+            track.samples.forEach { sample ->
+                samples.put(JSONObject()
+                    .put("timeMs", sample.timeMs).put("text", sample.text)
+                    .put("left", sample.left).put("top", sample.top)
+                    .put("right", sample.right).put("bottom", sample.bottom)
+                    .put("frameWidth", sample.frameWidth).put("frameHeight", sample.frameHeight))
+            }
+            trackArray.put(JSONObject()
+                .put("id", track.id).put("text", track.text)
+                .put("firstSeenMs", track.firstSeenMs).put("lastSeenMs", track.lastSeenMs)
+                .put("observedFrameCount", track.samples.size).put("samples", samples))
+        }
+        json.put("tracks", trackArray)
         val dir = File(context.filesDir, "scan_reports").apply { mkdirs() }
         val file = File(dir, "ocr_scan_${System.currentTimeMillis()}.json")
         file.writeText(json.toString(2), Charsets.UTF_8)
