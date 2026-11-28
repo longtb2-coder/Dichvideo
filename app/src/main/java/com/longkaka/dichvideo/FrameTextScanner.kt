@@ -62,7 +62,10 @@ class FrameTextScanner(private val context: Context) {
                 timeMs += stepMs
             }
             onProgress(100, "Đã quét $sampled khung hình")
-            val tracks = TextRegionTracker.group(found.map { d ->\n                TextRegionTracker.Observation(d.timeMs, d.text, d.left, d.top, d.right, d.bottom, d.frameWidth, d.frameHeight)\n            })\n            return ScanResult(durationMs, sampled, found, tracks, writeReport(durationMs, sampled, found, tracks))
+            val tracks = TextRegionTracker.group(found.map { d ->
+                TextRegionTracker.Observation(d.timeMs, d.text, d.left, d.top, d.right, d.bottom, d.frameWidth, d.frameHeight)
+            })
+            return ScanResult(durationMs, sampled, found, tracks, writeReport(durationMs, sampled, found, tracks))
         } finally {
             try { recognizer.close() } catch (_: Exception) { }
             retriever.release()
@@ -74,7 +77,8 @@ class FrameTextScanner(private val context: Context) {
             .put("schemaVersion", 1)
             .put("durationMs", durationMs)
             .put("sampledFrames", sampled)
-            .put("detectionCount", items.size)\n            .put("trackCount", tracks.size)
+            .put("detectionCount", items.size)
+            .put("trackCount", tracks.size)
             .put("note", "OCR detection only. No pixels have been removed or altered.")
         val array = JSONArray()
         items.forEach { d ->
