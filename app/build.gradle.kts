@@ -47,5 +47,5 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("com.google.android.material:material:1.12.0")
     // On-device Chinese OCR; no API key or per-request cloud fee.
-    implementation("com.google.mlkit:text-recognition-chinese:16.0.1")
+    implementation("com.google.mlkit:text-recognition-chinese:16.0.1")\n    testImplementation("junit:junit:4.13.2")
 }
