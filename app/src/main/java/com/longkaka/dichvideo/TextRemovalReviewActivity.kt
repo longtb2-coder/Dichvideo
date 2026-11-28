@@ -103,23 +103,23 @@ class TextRemovalReviewActivity : Activity() {
         maskTools.addView(Button(this).apply {
             text = "TÔ MẶT NẠ"
             isAllCaps = false
-            setOnClickListener { overlay.eraseMode = false; Toast.makeText(this@TextRemovalReviewActivity, "Chạm và kéo trên nét chữ để thêm mặt nạ.", Toast.LENGTH_SHORT).show() }
+            setOnClickListener { overlay.setFrame(1, 1, "paint"); Toast.makeText(this@TextRemovalReviewActivity, "Chạm và kéo trên nét chữ để thêm mặt nạ.", Toast.LENGTH_SHORT).show() }
         }, weightParams())
         maskTools.addView(Button(this).apply {
             text = "TẨY MẶT NẠ"
             isAllCaps = false
-            setOnClickListener { overlay.eraseMode = true; Toast.makeText(this@TextRemovalReviewActivity, "Chạm và kéo để bỏ phần mặt nạ đã tô.", Toast.LENGTH_SHORT).show() }
+            setOnClickListener { overlay.setFrame(1, 1, "erase"); Toast.makeText(this@TextRemovalReviewActivity, "Chạm và kéo để bỏ phần mặt nạ đã tô.", Toast.LENGTH_SHORT).show() }
         }, weightParams())
         maskTools.addView(Button(this).apply {
             text = "HOÀN TÁC"
             isAllCaps = false
-            setOnClickListener { overlay.undo() }
+            setOnClickListener { overlay.setFrame(1, 1, "undo") }
         }, weightParams())
         root.addView(maskTools, fullParams())
         root.addView(Button(this).apply {
             text = "XÓA MẶT NẠ CỦA VÙNG NÀY"
             isAllCaps = false
-            setOnClickListener { overlay.clearMask() }
+            setOnClickListener { overlay.setFrame(1, 1, "clear") }
         }, fullParams())
         root.addView(TextView(this).apply {
             text = "Tô sát theo nét chữ, tránh mặt/người và vật thể. Mặt nạ chỉ được lưu để xử lý ở bước phục hồi; chưa xóa pixel video."
@@ -391,7 +391,7 @@ class TextRemovalReviewActivity : Activity() {
     private inner class BoxOverlayView : View(this@TextRemovalReviewActivity) {
         private val strokes = mutableListOf<BrushStroke>()
         private var current: BrushStroke? = null
-        var eraseMode = false
+        private var eraseMode = false
         private var l = 0.0
         private var t = 0.0
         private var r = 0.0
@@ -429,8 +429,15 @@ class TextRemovalReviewActivity : Activity() {
         }
 
         
-        fun undo() { if (strokes.isNotEmpty()) { strokes.removeAt(strokes.lastIndex); invalidate() } }
-        fun clearMask() { strokes.clear(); current = null; invalidate() }
+        fun setFrame(width: Int, height: Int, brushAction: String) {
+            when (brushAction) {
+                "paint" -> eraseMode = false
+                "erase" -> eraseMode = true
+                "undo" -> if (strokes.isNotEmpty()) strokes.removeAt(strokes.lastIndex)
+                "clear" -> { strokes.clear(); current = null }
+            }
+            invalidate()
+        }
 
         fun loadStrokes(array: JSONArray) {
             strokes.clear()
