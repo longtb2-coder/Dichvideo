@@ -160,7 +160,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showSourceModule() {
-        resetScreen("VIDEO NGUỒN", "Quản lý video đầu vào — tách biệt khỏi xử lý dịch, tách và ghép.")
+        resetScreen("VIDEO NGUỒN", "Quản lý đầu vào — tách biệt khỏi xử lý dịch, tách và ghép.")
         selectedVideo = TextView(this).apply {
             text = currentVideoUri?.let { "Đã chọn: ${it.lastPathSegment ?: "video"}" } ?: "Chưa chọn video"
             textSize = 14f
@@ -170,10 +170,21 @@ class MainActivity : AppCompatActivity() {
         }
         screenRoot.addView(selectedVideo, matchWrap())
         addAction("Chọn video từ điện thoại", { videoPicker.launch(arrayOf("video/*")) })
-        addAction("Tải video / nhập liên kết phim", {
-            status.text = "Mô-đun tải Hongguo chưa được kết nối với nguồn tải hợp lệ. Hiện hãy chọn video đã tải hợp pháp từ điện thoại."
+        val linkInput = EditText(this).apply {
+            hint = "Dán liên kết tập phim / Hongguo"
+            setTextColor(0xFFFFFFFF.toInt())
+            setHintTextColor(0xFF9FB0C0.toInt())
+            setSingleLine(true)
+        }
+        screenRoot.addView(linkInput, matchWrap().apply { topMargin = dp(12) })
+        addAction("Tải video từ liên kết", {
+            status.text = if (linkInput.text.toString().trim().isEmpty()) {
+                "Hãy dán liên kết trước. Bộ tải Hongguo chưa được tích hợp nên hiện chưa thể tải tập từ liên kết."
+            } else {
+                "Đã nhận liên kết trong giao diện. Bộ tải Hongguo chưa được tích hợp; chưa bắt đầu tải và không có video nào được tải xuống."
+            }
         })
-        addSectionNote("Khi tính năng tải tập phim được tích hợp, danh sách tập và tải một tập / nhiều tập / cả bộ sẽ nằm riêng tại đây.")
+        addSectionNote("Khu vực này dành cho chọn video, dán link, danh sách tập và tải một tập / nhiều tập / cả bộ. Tải từ liên kết hiện vẫn chưa hoạt động.")
         addBackButton()
     }
 
