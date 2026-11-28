@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.content.Context
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import android.content.pm.ServiceInfo
 import androidx.core.app.NotificationCompat
 import androidx.work.Data
@@ -127,6 +128,7 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
         val message = "Đã tạo âm thanh thử giọng tiếng Việt. Bạn có thể nghe mẫu trong mục Giọng đọc & Phụ đề."
         setProgressAsync(Data.Builder().putInt("progress", 100).putString("message", message).build())
         return Data.Builder().putString("message", message)
+            .putString("job_action", ACTION_TTS_SAMPLE)
             .putString("output_path", output.absolutePath).build()
     }
 
