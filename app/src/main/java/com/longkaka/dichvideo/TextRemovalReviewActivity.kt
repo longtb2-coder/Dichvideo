@@ -82,11 +82,11 @@ class TextRemovalReviewActivity : Activity() {
         scroll.addView(root)
         setContentView(scroll)
         root.addView(TextView(this).apply {
-            text = "DUYỆT VÙNG CHỮ TRUNG QUỐC"
+            text = "CHỈNH SỬA KHUNG & VỊ TRÍ DỊCH"
             textSize = 20f; setTextColor(Color.WHITE); setTypeface(null, android.graphics.Typeface.BOLD)
         })
         root.addView(TextView(this).apply {
-            text = "Chọn từng vùng để chấp nhận, bỏ qua hoặc chỉnh tọa độ. Đây là bước duyệt mặt nạ đề xuất; chưa xóa điểm ảnh."
+            text = "Chọn từng vùng chữ, chỉnh khung và vị trí bản dịch trên khung hình. Không chỉnh câu chữ bản dịch tại màn hình này."
             textSize = 13f; setTextColor(0xFFB6C7D8.toInt()); setPadding(0, dp(6), 0, dp(12))
         })
         val previewContainer = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
@@ -142,7 +142,7 @@ class TextRemovalReviewActivity : Activity() {
         root.addView(label("Thời gian kết thúc (giây)"))
         endTime = field("0")
         root.addView(endTime)
-        root.addView(label("Tọa độ vùng đề xuất (theo tỷ lệ khung hình 0–1)"))
+        root.addView(label("Khung hiển thị bản dịch (tọa độ theo tỷ lệ khung hình 0–1)"))
         val row1 = row()
         left = field("Trái"); top = field("Trên")
         row1.addView(left, weightParams()); row1.addView(top, weightParams()); root.addView(row1)
@@ -157,12 +157,12 @@ class TextRemovalReviewActivity : Activity() {
             })
         }
         saveButton = Button(this).apply {
-            text = "LƯU DUYỆT VÙNG NÀY"
+            text = "LƯU KHUNG & VỊ TRÍ DỊCH"
             setOnClickListener { saveCurrentDecision() }
         }
         root.addView(saveButton, fullParams())
         val all = Button(this).apply {
-            text = "LƯU TẤT CẢ VÀ HOÀN TẤT DUYỆT"
+            text = "LƯU TẤT CẢ KHUNG & VỊ TRÍ DỊCH"
             setOnClickListener {
                 if (!saveCurrentDecision(showToast = false)) return@setOnClickListener
                 saveReview()
@@ -264,6 +264,7 @@ class TextRemovalReviewActivity : Activity() {
             .put("startMs", (from * 1000).toLong())
             .put("endMs", (to * 1000).toLong())
             .put("left", l).put("top", t).put("right", r).put("bottom", b)
+            .put("translationBox", JSONObject().put("left", l).put("top", t).put("right", r).put("bottom", b).put("coordinateSpace", "normalized_0_1"))
             .put("coordinateSpace", "normalized_0_1")
             .put("maskStrokes", overlay.strokesToJson())
             .put("maskType", "user_brush_glyph_mask")
