@@ -36,6 +36,10 @@ Mã phiên bản được quản lý tại `app/build.gradle.kts`. Mỗi bản p
 
 ## Nhập và xử lý hàng loạt phim Hongguo
 
-Hướng phát triển cho luồng Hongguo → chọn một/nhiều/toàn bộ tập → tải/import hợp lệ → dịch từng tập → ghép phim dài được ghi tại [`docs/HONGGUO_BATCH_WORKFLOW.md`](docs/HONGGUO_BATCH_WORKFLOW.md). Hiện app mới có chọn nhiều video cục bộ, quét OCR hàng loạt theo thứ tự và ghép clip tương thích; chưa có bộ phân tích link Hongguo hoặc tải trực tiếp từ nền tảng.\n\n## Nghiên cứu tham khảo
+Hướng phát triển cho luồng Hongguo → chọn một/nhiều/toàn bộ tập → tải/import hợp lệ → dịch từng tập → ghép phim dài được ghi tại [`docs/HONGGUO_BATCH_WORKFLOW.md`](docs/HONGGUO_BATCH_WORKFLOW.md). Hiện app mới có chọn nhiều video cục bộ, quét OCR hàng loạt theo thứ tự và ghép clip tương thích; chưa có bộ phân tích link Hongguo hoặc tải trực tiếp từ nền tảng.\n\n## Xóa chữ Trung Quốc – chế độ review, chất lượng cao, hybrid
+
+Phương án triển khai theo các giai đoạn (Android review + máy chủ riêng tùy chọn), quy trình mask theo nét chữ, phục hồi nền theo thời gian, hợp đồng tác vụ máy chủ và tiêu chí kiểm thử được ghi tại [`docs/HYBRID_TEXT_REMOVAL_IMPLEMENTATION.md`](docs/HYBRID_TEXT_REMOVAL_IMPLEMENTATION.md). Hiện đây là kế hoạch/tiêu chí triển khai; app chưa có bộ tạo mask, inpainting hoặc xuất video đã xóa chữ.
+
+## Nghiên cứu tham khảo
 
 Danh sách phần mềm, dự án mã nguồn mở và quyết định tích hợp được ghi tại [`docs/REFERENCE_RESEARCH.md`](docs/REFERENCE_RESEARCH.md). Đây là tài liệu nghiên cứu; các mô hình và thư viện chỉ được tích hợp sau khi kiểm tra giấy phép và thử nghiệm thực tế.\n\nThiết kế xóa chữ và phục hồi nền (mask theo nét chữ, temporal background exposure, inpainting, giới hạn giấy phép) được ghi tại [`docs/MASK_RESTORATION_DESIGN.md`](docs/MASK_RESTORATION_DESIGN.md).
