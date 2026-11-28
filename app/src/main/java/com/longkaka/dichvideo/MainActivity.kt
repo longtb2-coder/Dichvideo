@@ -141,6 +141,88 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun showSplitDialog() {
+        val uri = currentVideoUri
+        if (uri == null) {
+            status.text = "Trước tiên hãy chọn video, sau đó bấm Tách video."
+            videoPicker.launch(arrayOf("video/*"))
+            return
+        }
+        val fields = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+        }
+        val start = EditText(this).apply {
+            hint = "Điểm bắt đầu (giây)"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setText("0")
+        }
+        val end = EditText(this).apply {
+            hint = "Điểm kết thúc (giây)"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+        }
+        fields.addView(start, matchWrap())
+        fields.addView(end, matchWrap())
+        AlertDialog.Builder(this)
+            .setTitle("Tách video thành một đoạn")
+            .setMessage("Nhập thời gian bằng giây. Cắt trực tiếp bắt đầu ở keyframe gần trước mốc để giữ khả năng phát.")
+            .setView(fields)
+            .setNegativeButton("Hủy", null)
+            .setPositiveButton("Cắt và lưu") { _, _ ->
+                val from = start.text.toString().toDoubleOrNull()
+                val to = end.text.toString().toDoubleOrNull()
+                if (from == null || to == null || from < 0 || to <= from) {
+                    status.text = "Mốc thời gian không hợp lệ."
+                } else startSplit(uri, (from * 1000).toLong(), (to * 1000).toLong())
+            }.show()
+    }
+
+    private fun startSplit(uri: Uri, startMs: Long, endMs: Long) {
+        progress.visibility = android.view.View.VISIBLE
+        progress.isIndeterminate = true
+        status.text = "Đang tách video…"
+        scanExecutor.execute {
+            try {
+                val result = VideoClipProcessor(this).split(uri, startMs, endMs)
+                runOnUiThread {
+                    progress.visibility = android.view.View.GONE
+                    status.text = "Đã tạo clip: ${result.file.name}"
+                    scanResultText.text = "Đã lưu trong thư mục Movies của DICHVIDEO AI. Video gốc được giữ nguyên; điểm đầu có thể lùi đến keyframe."
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    progress.visibility = android.view.View.GONE
+                    status.text = "Tách video thất bại: ${e.message ?: "Lỗi không xác định"}"
+                }
+            }
+        }
+    }
+
+    private fun startMerge(uris: List<Uri>) {
+        uris.forEach { uri ->
+            try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
+        }
+        progress.visibility = android.view.View.VISIBLE
+        progress.isIndeterminate = true
+        status.text = "Đang ghép ${uris.size} clip theo thứ tự chọn…"
+        scanExecutor.execute {
+            try {
+                val result = VideoClipProcessor(this).merge(uris)
+                runOnUiThread {
+                    progress.visibility = android.view.View.GONE
+                    status.text = "Đã tạo video ghép: ${result.file.name}"
+                    scanResultText.text = "Đã lưu trong thư mục Movies của DICHVIDEO AI. Clip gốc không bị thay đổi."
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    progress.visibility = android.view.View.GONE
+                    status.text = "Ghép video thất bại: ${e.message ?: "Lỗi không xác định"}"
+                    scanResultText.text = "Chọn các clip có cùng định dạng/track. Hiện chưa tự chuyển mã clip khác chuẩn."
+                }
+            }
+        }
+    }
+
     private fun showVideo(uri: Uri) {
         var displayName = uri.lastPathSegment ?: "Video đã chọn"
         var cursor: Cursor? = null
