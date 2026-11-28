@@ -294,6 +294,7 @@ class TextRemovalReviewActivity : Activity() {
                     .put("top", sample.optDouble("top", 0.0) / fh)
                     .put("right", sample.optDouble("right", 0.0) / fw)
                     .put("bottom", sample.optDouble("bottom", 0.0) / fh)
+                    .put("translationBox", JSONObject().put("left", sample.optDouble("left", 0.0) / fw).put("top", sample.optDouble("top", 0.0) / fh).put("right", sample.optDouble("right", 0.0) / fw).put("bottom", sample.optDouble("bottom", 0.0) / fh).put("coordinateSpace", "normalized_0_1"))
                     .put("coordinateSpace", "normalized_0_1")
                     .put("maskStrokes", JSONArray())
                     .put("maskType", "none_unreviewed")
