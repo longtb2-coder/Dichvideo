@@ -59,7 +59,7 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER
         }
         val subtitle = TextView(this).apply {
-            text = "Công cụ chuyển thể video phim sang tiếng Việt"
+            text = "Ba mô-đun độc lập: Dịch video • Tách video • Ghép video"
             textSize = 15f
             setTextColor(0xFFB8C7D9.toInt())
             gravity = Gravity.CENTER
@@ -81,7 +81,7 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { checkUpdate(silent = false) }
         }
         val pickVideoButton = Button(this).apply {
-            text = "Chọn video phim từ điện thoại"
+            text = "Chọn video cho mô-đun Dịch video"
             setOnClickListener { videoPicker.launch(arrayOf("video/*")) }
         }
         selectedVideo = TextView(this).apply {
@@ -92,7 +92,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, dp(14), 0, dp(8))
         }
         scanButton = Button(this).apply {
-            text = "Quét chữ Trung Quốc (OCR)"
+            text = "Dịch video · Bước hiện có: Quét chữ Trung Quốc (OCR)"
             setOnClickListener { startChineseOcrScan() }
         }
         scanResultText = TextView(this).apply {
@@ -117,6 +117,22 @@ class MainActivity : AppCompatActivity() {
         root.addView(selectedVideo, matchWrap())
         root.addView(scanButton, matchWrap().apply { topMargin = dp(10) })
         root.addView(scanResultText, matchWrap())
+        val splitModuleButton = Button(this).apply {
+            text = "Tách video"
+            setOnClickListener {
+                status.text = "Mô-đun Tách video: cắt và xuất clip đang được triển khai; hiện chưa xuất video."
+                scanResultText.text = "Yêu cầu: đặt điểm cắt, xem các đoạn, xuất từng đoạn mà không sửa video gốc."
+            }
+        }
+        val mergeModuleButton = Button(this).apply {
+            text = "Ghép video"
+            setOnClickListener {
+                status.text = "Mô-đun Ghép video: ghép và kiểm tra MP4 đang được triển khai; hiện chưa xuất video."
+                scanResultText.text = "Yêu cầu: chọn nhiều clip, sắp xếp thứ tự, ghép thành MP4 mới và kiểm tra phát được."
+            }
+        }
+        root.addView(splitModuleButton, matchWrap().apply { topMargin = dp(10) })
+        root.addView(mergeModuleButton, matchWrap().apply { topMargin = dp(10) })
         root.addView(updateButton, matchWrap().apply { topMargin = dp(18) })
         root.addView(info, matchWrap())
         setContentView(root)
