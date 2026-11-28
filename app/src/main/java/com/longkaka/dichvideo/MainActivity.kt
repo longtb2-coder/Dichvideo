@@ -338,6 +338,17 @@ class MainActivity : AppCompatActivity() {
         }
         screenRoot.addView(scanButton, matchWrap().apply { topMargin = dp(8) })
         addAction("Quét OCR nhiều video / nhiều tập", { batchScanPicker.launch(arrayOf("video/*")) })
+        addAction("DUYỆT VÙNG CHỮ ĐÃ QUÉT", {
+            val reportPath = getSharedPreferences("dichvideo", MODE_PRIVATE).getString("latest_ocr_report_path", null)
+            val uri = currentVideoUri
+            if (reportPath.isNullOrBlank() || uri == null || !java.io.File(reportPath).isFile) {
+                status.text = "Chưa có báo cáo OCR để duyệt. Hãy chọn video và quét OCR trước."
+            } else {
+                startActivity(Intent(this, TextRemovalReviewActivity::class.java)
+                    .putExtra(TextRemovalReviewActivity.EXTRA_URI, uri.toString())
+                    .putExtra(TextRemovalReviewActivity.EXTRA_REPORT, reportPath))
+            }
+        })
         addAction("Quét và dịch chữ Trung Quốc sang tiếng Việt", { startOcrTranslate() })
         scanResultText = TextView(this).apply {
             text = "Kết quả OCR sẽ hiển thị tại đây."
@@ -489,6 +500,9 @@ class MainActivity : AppCompatActivity() {
                 }
                 androidx.work.WorkInfo.State.SUCCEEDED -> {
                     progress.visibility = android.view.View.GONE
+                    info.outputData.getString("report_path")?.let { path ->
+                        getSharedPreferences("dichvideo", MODE_PRIVATE).edit().putString("latest_ocr_report_path", path).apply()
+                    }
                     status.text = info.progress.getString("message") ?: info.outputData.getString("message") ?: "Tác vụ nền hoàn tất."
                 }
                 androidx.work.WorkInfo.State.FAILED -> {
