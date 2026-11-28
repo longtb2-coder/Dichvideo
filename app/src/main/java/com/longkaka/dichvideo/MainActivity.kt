@@ -193,7 +193,8 @@ class MainActivity : AppCompatActivity() {
                     progress.isIndeterminate = true
                     scanButton.isEnabled = true
                     val count = result.detections.size
-                    scanResultText.text = "Kết quả OCR: $count vùng chữ Trung Quốc trong ${result.sampledFrames} khung hình.\nBáo cáo lưu trong ứng dụng: ${result.reportFile.name}\nLưu ý: bước này mới phát hiện và ghi tọa độ; chưa xóa chữ hoặc xuất video."
+                    val trackCount = result.tracks.size
+                    scanResultText.text = "OCR: $count lượt phát hiện → $trackCount nhóm vùng chữ theo thời gian trong ${result.sampledFrames} khung hình.\nBáo cáo: ${result.reportFile.name}\nMới phát hiện và theo dõi; chưa xóa chữ hoặc xuất video."
                     status.text = if (count > 0) "Quét hoàn tất. Có dữ liệu vùng chữ để phát triển bước phục hồi nền." else "Quét hoàn tất nhưng chưa nhận diện được chữ Trung Quốc ở các khung đã lấy mẫu."
                 }
             } catch (e: Exception) {
