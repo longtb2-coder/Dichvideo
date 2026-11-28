@@ -13,7 +13,7 @@ import android.os.Environment
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.CanvasOverlay
-import androidx.media3.effect.Effects
+import androidx.media3.transformer.Effects
 import androidx.media3.effect.OverlayEffect
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.ExportResult
@@ -148,13 +148,9 @@ class TimedSubtitleVideoExporter(private val context: Context) {
             setShadowLayer(2f, 1f, 1f, Color.BLACK)
         }
 
-        override fun setCanvasSize(width: Int, height: Int) {
-            canvasWidth = max(1, width)
-            canvasHeight = max(1, height)
-            super.setCanvasSize(width, height)
-        }
-
         override fun onDraw(canvas: Canvas, presentationTimeUs: Long) {
+            val canvasWidth = max(1, canvas.width)
+            val canvasHeight = max(1, canvas.height)
             val timeMs = presentationTimeUs / 1000L
             val cue = cues.firstOrNull { timeMs >= it.startMs && timeMs < it.endMs } ?: return
             val box = cue.sourceBox
