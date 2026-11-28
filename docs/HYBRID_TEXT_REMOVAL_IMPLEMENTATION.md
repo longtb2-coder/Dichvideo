@@ -79,6 +79,7 @@ Status: first implementation milestone / architecture and acceptance contract. T
 ## Current implementation boundary (updated 2026-11-28)
 Implemented on Android:
 - OCR track review with accept/exclude, time range and normalized box editing.
+- Batch OCR now writes a per-video review manifest; the app opens a picker so each successfully scanned video can be reviewed against its own report and source URI.
 - Manual brush authoring on the representative frame for each track: add mask, erase mask, undo the latest stroke, and clear the track mask.
 - Brush strokes are saved in review JSON as normalized frame coordinates (maskSchema=normalized_frame_strokes_v1), with per-stroke erase flag and width. The review report distinguishes approved tracks from approved tracks that actually contain brush strokes.
 - Save validation prevents leaving the review screen or switching tracks when the current time/box values are invalid.
