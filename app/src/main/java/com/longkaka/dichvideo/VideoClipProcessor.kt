@@ -1,6 +1,7 @@
 package com.longkaka.dichvideo
 
 import android.content.Context
+import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMuxer
@@ -57,7 +58,7 @@ class VideoClipProcessor(private val context: Context) {
             extractor.seekTo(startMs * 1000, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
             muxer.start()
             val buffer = ByteBuffer.allocate(4 * 1024 * 1024)
-            val info = MediaMuxer.BufferInfo()
+            val info = MediaCodec.BufferInfo()
             var firstPts = -1L
             var lastPts = 0L
             while (true) {
