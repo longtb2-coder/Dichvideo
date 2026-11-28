@@ -1,6 +1,7 @@
 package com.longkaka.dichvideo
 
 import android.content.Context
+import org.json.JSONObject
 
 data class VoiceSubtitleSettings(
     val voiceMode: VoiceMode = VoiceMode.SINGLE_NARRATOR,
@@ -24,6 +25,21 @@ object VoiceSubtitleSettingsStore {
             vietnameseVoicePercent = p.getInt("vietnamese_voice", 100).coerceIn(0, 100),
             backgroundMusicPercent = p.getInt("background_music", 25).coerceIn(0, 100)
         )
+    }
+
+    fun profileJson(context: Context): String {
+        val settings = load(context)
+        return JSONObject()
+            .put("profileVersion", 1)
+            .put("voiceMode", settings.voiceMode.name)
+            .put("subtitleMode", settings.subtitleMode.name)
+            .put("originalAudioPercent", settings.originalAudioPercent)
+            .put("vietnameseVoicePercent", settings.vietnameseVoicePercent)
+            .put("backgroundMusicPercent", settings.backgroundMusicPercent)
+            .put("textRemovalMode", "REVIEW")
+            .put("textRemovalQuality", "HIGH")
+            .put("processingMode", "HYBRID")
+            .toString()
     }
 
     fun save(context: Context, settings: VoiceSubtitleSettings) {
