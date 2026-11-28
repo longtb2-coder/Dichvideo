@@ -206,7 +206,7 @@ class MainActivity : AppCompatActivity() {
     private fun showHome() {
         resetScreen("Trung tâm xử lý video", "Tải phim, quét chữ và quản lý các công cụ trong một nơi.")
         val hero = TextView(this).apply {
-            text = "DỊCH VIDEO TRUNG QUỐC\\nNhanh gọn • Dễ dùng • Chạy nền"
+            text = "DỊCH VIDEO TRUNG QUỐC\nNhanh gọn • Dễ dùng • Chạy nền"
             textSize = 17f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
@@ -215,11 +215,11 @@ class MainActivity : AppCompatActivity() {
             background = panelBackground(intArrayOf(0xFF0757B9.toInt(), 0xFF087FC5.toInt(), 0xFF13AFC5.toInt()), 20)
         }
         screenRoot.addView(hero, matchWrap().apply { topMargin = dp(8); bottomMargin = dp(10) })
-        addAction("01   TẢI VIDEO / HONGGUO     ›\\nMở trang phim hoặc chọn video từ điện thoại", { showSourceModule() })
-        addAction("02   DỊCH VIDEO                  ›\\nQuét chữ Trung Quốc và quản lý bước dịch", { showTranslateModule() })
-        addAction("03   TÁCH VIDEO                  ›\\nCắt một video theo mốc thời gian", { showSplitModule() })
-        addAction("04   GHÉP VIDEO                 ›\\nNối nhiều clip theo thứ tự đã chọn", { showMergeModule() })
-        addAction("05   TÁC VỤ CHẠY NỀN          ›\\nTheo dõi công việc đang xử lý", {
+        addAction("01   TẢI VIDEO / HONGGUO     ›\nMở trang phim hoặc chọn video từ điện thoại", { showSourceModule() })
+        addAction("02   DỊCH VIDEO                  ›\nQuét chữ Trung Quốc và quản lý bước dịch", { showTranslateModule() })
+        addAction("03   TÁCH VIDEO                  ›\nCắt một video theo mốc thời gian", { showSplitModule() })
+        addAction("04   GHÉP VIDEO                 ›\nNối nhiều clip theo thứ tự đã chọn", { showMergeModule() })
+        addAction("05   TÁC VỤ CHẠY NỀN          ›\nTheo dõi công việc đang xử lý", {
             status.text = "Tác vụ được Android quản lý trong nền. Xem thông báo DICHVIDEO AI để theo dõi tiến độ."
         })
         updateButton = Button(this).apply {
