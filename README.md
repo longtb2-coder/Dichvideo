@@ -16,6 +16,10 @@
 
 Mô-đun **Dịch video** hiện mới có OCR và theo dõi vùng chữ; xóa chữ/inpainting, nhận diện lời thoại, dịch, TTS, phụ đề đồng bộ và xuất video dịch vẫn chưa được triển khai.
 
+## Xử lý dưới nền
+
+Quét OCR một tập/nhiều tập, tách và ghép video hiện được đưa vào WorkManager theo hàng đợi tuần tự, dùng foreground notification để tiếp tục khi người dùng chuyển ứng dụng. Trạng thái tác vụ được lưu trong WorkManager và hiển thị lại khi mở app. Đây là nền tảng xử lý nền; chưa kiểm thử trên thiết bị thật, và việc force-stop/hạn chế pin của hãng điện thoại có thể làm gián đoạn. Tải Hongguo và dịch hàng loạt chưa triển khai.
+
 ## Cập nhật trong ứng dụng
 
 Ứng dụng kiểm tra GitHub Releases tại `longtb2-coder/Dichvideo`. Khi có Release mới kèm APK, màn hình cập nhật sẽ cho phép tải APK và mở trình cài đặt Android để cập nhật đè lên bản hiện tại. Android yêu cầu người dùng xác nhận cài đặt.
