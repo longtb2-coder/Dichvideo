@@ -55,7 +55,7 @@ class MainActivity : AppCompatActivity() {
             currentVideoUri = importedVideos.firstOrNull()
             currentVideoUri?.let { getSharedPreferences("dichvideo", MODE_PRIVATE).edit().putString("video_uri", it.toString()).apply() }
             saveImportedVideoList()
-            if (::selectedVideo.isInitialized) renderImportedVideos()
+            showTranslateModule()
             status.text = "Đã nhập thêm ${uris.size} video. Tổng cộng ${importedVideos.size} video đã lưu để xử lý sau."
         }
     }
