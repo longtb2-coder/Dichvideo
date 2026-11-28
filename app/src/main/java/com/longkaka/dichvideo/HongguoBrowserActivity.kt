@@ -11,8 +11,6 @@ import android.webkit.CookieManager
 import android.webkit.DownloadListener
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
-import java.util.Collections
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
@@ -42,7 +40,6 @@ class HongguoBrowserActivity : AppCompatActivity() {
     private var batchActive = false
     private var seriesPage: String? = null
     private var pageLoadGeneration = 0
-    private val observedMediaUrls = Collections.synchronizedSet(mutableSetOf<String>())
 
     private data class Episode(val title: String, val url: String, val seriesId: String? = null, val videoId: String? = null, val available: Boolean? = null)
 
@@ -112,12 +109,6 @@ class HongguoBrowserActivity : AppCompatActivity() {
                     val target = request?.url ?: return false
                     return if (target.scheme == "http" || target.scheme == "https") false else true
                 }
-                override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
-                    val url = request?.url?.toString().orEmpty()
-                    if (batchActive && looksLikeMediaRequest(url)) observedMediaUrls.add(url)
-                    return super.shouldInterceptRequest(view, request)
-                }
-
                 override fun onPageFinished(view: WebView?, url: String?) {
                     if (batchActive) {
                         val generation = ++pageLoadGeneration
@@ -211,10 +202,10 @@ class HongguoBrowserActivity : AppCompatActivity() {
           });
           if(data){
             var detail=data.seriesDetail, sid=String(detail.series_id||data.series_id||'');
-            var vids=detail.vid_list.map(String), count=Number(detail.accessible_episode_cnt);
+            var vids=detail.vid_list.map(String), rawCount=detail.accessible_episode_cnt, count=/^\\d+$/.test(String(rawCount))?Number(rawCount):null;
             if(/^\d{1,30}$/.test(sid)&&vids.length&&vids.every(function(v){return /^\d{1,30}$/.test(v); })){
               return JSON.stringify({kind:'series',title:String(detail.series_name||document.title||'Phim'),seriesId:sid,
-                accessibleCount:Number.isFinite(count)&&count>=0?Math.min(count,vids.length):null,
+                accessibleCount:count!==null&&Number.isFinite(count)&&count>=0?Math.min(count,vids.length):null,
                 episodes:vids.map(function(v,i){return {title:'Tập '+(i+1),vid:v,url:'https://hongguoduanju.com/player/'+sid+'/'+v};})});
             }
           }
@@ -284,7 +275,6 @@ class HongguoBrowserActivity : AppCompatActivity() {
         seriesPage = webView.url
         queueIndex = 0
         batchActive = true
-        observedMediaUrls.clear()
         pageStatus.text = "Đang kiểm tra nguồn video của " + queue.size + " tập…"
         webView.loadUrl(queue.first().url)
     }
@@ -347,7 +337,6 @@ class HongguoBrowserActivity : AppCompatActivity() {
             }
             queueIndex++
             if (queueIndex < queue.size) {
-                observedMediaUrls.clear()
                 webView.postDelayed({ webView.loadUrl(queue[queueIndex].url) }, 500)
             } else {
                 batchActive = false
@@ -356,12 +345,6 @@ class HongguoBrowserActivity : AppCompatActivity() {
                 pageStatus.text = "Đã kiểm tra " + queue.size + " tập. Các tệp trực tiếp hợp lệ đã được gửi cho Android Download Manager."
             }
         }
-    }
-
-    private fun looksLikeMediaRequest(raw: String): Boolean {
-        val value = raw.lowercase()
-        return listOf(".mp4", ".m4v", ".mov", ".webm", ".m3u8", ".mpd", ".ts").any { value.contains(it) } ||
-            listOf("video", "media", "stream", "playurl").any { value.contains(it) }
     }
 
     private fun isDirectVideo(raw: String): Boolean {
