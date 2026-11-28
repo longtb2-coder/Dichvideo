@@ -175,10 +175,10 @@ class HongguoBrowserActivity : AppCompatActivity() {
         if (batchActive) return
         pageStatus.text = "Đang tìm các tập trên trang phim…"
         val js = """(function(){
-          var re=/(第\\s*)?\\d+\\s*(集|话|期)|episode\\s*\\d+|tap\\s*\\d+/i;
+          var re=/(第\s*)?\d+\s*(集|话|期)|episode\s*\d+|tap\s*\d+/i;
           var out=[], seen={};
           document.querySelectorAll('a[href]').forEach(function(a){
-            var t=(a.innerText||a.textContent||a.getAttribute('aria-label')||'').trim().replace(/\\s+/g,' ');
+            var t=(a.innerText||a.textContent||a.getAttribute('aria-label')||'').trim().replace(/\s+/g,' ');
             var h=a.href;
             if(!t||!h||!re.test(t)||seen[h]) return;
             if(!/^https?:/i.test(h)) return;
