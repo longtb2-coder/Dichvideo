@@ -19,13 +19,13 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
         val action = inputData.getString(KEY_ACTION) ?: return Result.failure()
         return try {
             setForegroundAsync(foregroundInfo("Đang xử lý video…")).get()
-            when (action) {
+            val output = when (action) {
                 ACTION_OCR_BATCH -> runBatchOcr(readUriStrings())
                 ACTION_SPLIT -> runSplit()
                 ACTION_MERGE -> runMerge(readUriStrings())
                 else -> return Result.failure()
             }
-            Result.success(Data.Builder().putString("message", "Tác vụ nền đã hoàn tất.").build())
+            Result.success(output)
         } catch (e: Exception) {
             Result.failure(Data.Builder().putString("error", e.message ?: "Tác vụ nền thất bại").build())
         }
@@ -37,39 +37,57 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
         else inputData.getStringArray(KEY_URIS)?.toList() ?: emptyList()
     }
 
-    private fun runBatchOcr(uriStrings: List<String>) {
+    private fun runBatchOcr(uriStrings: List<String>): Data {
         require(uriStrings.isNotEmpty()) { "Chưa chọn tập phim." }
+        val reports = mutableListOf<String>()
+        val failures = mutableListOf<String>()
         uriStrings.forEachIndexed { index, raw ->
             if (isStopped) throw InterruptedException("Tác vụ đã bị dừng.")
-            val uri = Uri.parse(raw)
-            var lastProgressStep = -1
-            val result = FrameTextScanner(applicationContext).scan(uri) { percent, message ->
-                val overall = ((index * 100 + percent) / uriStrings.size).coerceIn(0, 100)
-                val step = percent / 4
-                if (step != lastProgressStep) {
-                    lastProgressStep = step
-                    setProgressAsync(Data.Builder().putInt("progress", overall)
-                        .putString("message", "Tập ${index + 1}/${uriStrings.size}: $message").build())
-                    setForegroundAsync(foregroundInfo("Tập ${index + 1}/${uriStrings.size} • $percent%"))
+            try {
+                val uri = Uri.parse(raw)
+                var lastProgressStep = -1
+                val result = FrameTextScanner(applicationContext).scan(uri) { percent, message ->
+                    val overall = ((index * 100 + percent) / uriStrings.size).coerceIn(0, 100)
+                    val step = percent / 4
+                    if (step != lastProgressStep) {
+                        lastProgressStep = step
+                        setProgressAsync(Data.Builder().putInt("progress", overall)
+                            .putString("message", "Tập ${index + 1}/${uriStrings.size}: $message").build())
+                        setForegroundAsync(foregroundInfo("Tập ${index + 1}/${uriStrings.size} • $percent%"))
+                    }
                 }
+                reports += result.reportFile.absolutePath
+            } catch (e: Exception) {
+                if (isStopped) throw e
+                failures += "Tập ${index + 1}: ${e.message ?: "lỗi OCR"}"
             }
-            setProgressAsync(Data.Builder().putInt("progress", ((index + 1) * 100 / uriStrings.size))
-                .putString("message", "Đã quét ${index + 1}/${uriStrings.size} tập • ${result.reportFile.name}").build())
+            val completed = index + 1
+            setProgressAsync(Data.Builder().putInt("progress", completed * 100 / uriStrings.size)
+                .putString("message", "Đã xử lý $completed/${uriStrings.size} tập • thành công ${reports.size}, lỗi ${failures.size}").build())
         }
+        require(reports.isNotEmpty()) { "Không quét thành công tập nào. Lỗi: ${failures.joinToString("; ")}" }
+        val summary = "OCR hoàn tất: ${reports.size}/${uriStrings.size} tập. Báo cáo: ${reports.joinToString("; ")}" +
+            if (failures.isEmpty()) "" else " • Lỗi: ${failures.joinToString("; ")}"
+        return Data.Builder().putString("message", summary.take(9000))
+            .putInt("success_count", reports.size).putInt("failure_count", failures.size).build()
     }
 
-    private fun runSplit() {
+    private fun runSplit(): Data {
         val uri = inputData.getString(KEY_URI)?.let(Uri::parse) ?: error("Thiếu video nguồn.")
         val start = inputData.getLong(KEY_START_MS, -1L)
         val end = inputData.getLong(KEY_END_MS, -1L)
         val result = VideoClipProcessor(applicationContext).split(uri, start, end)
-        setProgressAsync(Data.Builder().putInt("progress", 100).putString("message", "Đã tách: ${result.file.name}").build())
+        val message = "Đã tách video: ${result.file.absolutePath}"
+        setProgressAsync(Data.Builder().putInt("progress", 100).putString("message", message).build())
+        return Data.Builder().putString("message", message).putString("output_path", result.file.absolutePath).build()
     }
 
-    private fun runMerge(uriStrings: List<String>) {
+    private fun runMerge(uriStrings: List<String>): Data {
         require(uriStrings.size >= 2) { "Chọn ít nhất hai clip." }
         val result = VideoClipProcessor(applicationContext).merge(uriStrings.map(Uri::parse))
-        setProgressAsync(Data.Builder().putInt("progress", 100).putString("message", "Đã ghép: ${result.file.name}").build())
+        val message = "Đã ghép video: ${result.file.absolutePath}"
+        setProgressAsync(Data.Builder().putInt("progress", 100).putString("message", message).build())
+        return Data.Builder().putString("message", message).putString("output_path", result.file.absolutePath).build()
     }
 
     private fun foregroundInfo(text: String): ForegroundInfo {
