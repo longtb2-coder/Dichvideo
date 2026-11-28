@@ -152,7 +152,16 @@ class TimedSubtitleVideoExporter(private val context: Context) {
             val canvasWidth = max(1, canvas.width)
             val canvasHeight = max(1, canvas.height)
             val timeMs = presentationTimeUs / 1000L
-            val cue = cues.firstOrNull { timeMs >= it.startMs && timeMs < it.endMs } ?: return
+            val active = cues.filter { timeMs >= it.startMs && timeMs < it.endMs }
+            var bottomStack = 0
+            active.forEach { cue ->
+                val isOriginalBox = cue.placement == SubtitlePlacement.ORIGINAL_BOX &&
+                    cue.sourceBox?.isValid() == true
+                drawCue(canvas, cue, canvasWidth, canvasHeight, if (isOriginalBox) 0 else bottomStack++)
+            }
+        }
+
+        private fun drawCue(canvas: Canvas, cue: SubtitleCue, canvasWidth: Int, canvasHeight: Int, stackIndex: Int) {
             val box = cue.sourceBox
             val maxTextWidth: Float
             val centerX: Float
@@ -168,14 +177,15 @@ class TimedSubtitleVideoExporter(private val context: Context) {
             } else {
                 maxTextWidth = canvasWidth * 0.88f
                 centerX = canvasWidth / 2f
-                baselineStart = canvasHeight * 0.86f
+                baselineStart = canvasHeight * 0.86f - stackIndex * textPaint.textSize * 3.4f
             }
             val lines = wrap(cue.text, maxTextWidth)
             val lineHeight = textPaint.textSize * 1.18f
             val widest = lines.maxOfOrNull { textPaint.measureText(it) } ?: 0f
-            val rect = RectF(centerX - min(maxTextWidth, widest + 40f) / 2f,
+            val halfWidth = min(maxTextWidth, widest + 40f) / 2f
+            val rect = RectF(centerX - halfWidth,
                 baselineStart - lineHeight * lines.size - 12f,
-                centerX + min(maxTextWidth, widest + 40f) / 2f,
+                centerX + halfWidth,
                 baselineStart + 12f)
             canvas.drawRoundRect(rect, 14f, 14f, backgroundPaint)
             lines.forEachIndexed { index, line ->
