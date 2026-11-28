@@ -3,6 +3,9 @@ package com.longkaka.dichvideo
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.content.ContentResolver
 import android.database.Cursor
@@ -89,27 +92,70 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun panelBackground(colors: IntArray, radius: Int = 20): GradientDrawable =
+        GradientDrawable(GradientDrawable.Orientation.TL_BR, colors).apply {
+            cornerRadius = dp(radius).toFloat()
+            setStroke(dp(1), 0x334FC3F7)
+        }
+
     private fun resetScreen(titleText: String, subtitleText: String) {
         screenRoot.removeAllViews()
+        val brandRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(14))
+        }
+        val logo = TextView(this).apply {
+            text = "中\n▶"
+            textSize = 17f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            typeface = Typeface.DEFAULT_BOLD
+            background = panelBackground(intArrayOf(0xFF0878F9.toInt(), 0xFF13C5E8.toInt()), 15)
+            elevation = dp(5).toFloat()
+        }
+        brandRow.addView(logo, LinearLayout.LayoutParams(dp(52), dp(52)))
+        val brandText = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), 0, 0, 0)
+        }
+        brandText.addView(TextView(this).apply {
+            text = "DICHVIDEO AI"
+            textSize = 19f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+        }, matchWrap())
+        brandText.addView(TextView(this).apply {
+            text = "TRUNG QUỐC  →  VIỆT NAM"
+            textSize = 10f
+            letterSpacing = 0.12f
+            setTextColor(0xFF65DDF4.toInt())
+        }, matchWrap())
+        brandRow.addView(brandText, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        screenRoot.addView(brandRow, matchWrap())
+
         val title = TextView(this).apply {
             text = titleText
-            textSize = 26f
-            setTextColor(0xFFFFFFFF.toInt())
-            gravity = Gravity.CENTER
+            textSize = 23f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(0xFFF4F8FF.toInt())
+            gravity = Gravity.START
+            setPadding(0, dp(5), 0, 0)
         }
         val subtitle = TextView(this).apply {
             text = subtitleText
-            textSize = 14f
-            setTextColor(0xFFB8C7D9.toInt())
-            gravity = Gravity.CENTER
-            setPadding(0, dp(8), 0, dp(18))
+            textSize = 13f
+            setTextColor(0xFFAABBD2.toInt())
+            gravity = Gravity.START
+            setPadding(0, dp(5), 0, dp(15))
         }
         status = TextView(this).apply {
-            text = "Sẵn sàng"
-            textSize = 14f
-            setTextColor(0xFFEAF2F8.toInt())
-            gravity = Gravity.CENTER
-            setPadding(0, dp(8), 0, dp(12))
+            text = "●  Sẵn sàng"
+            textSize = 12f
+            setTextColor(0xFF8FE6C2.toInt())
+            gravity = Gravity.START
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = panelBackground(intArrayOf(0xFF14253D.toInt(), 0xFF172D48.toInt()), 12)
         }
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             visibility = android.view.View.GONE
@@ -118,15 +164,30 @@ class MainActivity : AppCompatActivity() {
         screenRoot.addView(title, matchWrap())
         screenRoot.addView(subtitle, matchWrap())
         screenRoot.addView(status, matchWrap())
-        screenRoot.addView(progress, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(4)))
+        screenRoot.addView(progress, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(4)).apply {
+            topMargin = dp(8)
+            bottomMargin = dp(8)
+        })
     }
 
     private fun addAction(label: String, onClick: () -> Unit) {
-        val button = Button(this).apply {
+        val action = TextView(this).apply {
             text = label
+            textSize = 15f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(17), dp(16), dp(17), dp(16))
+            background = panelBackground(intArrayOf(0xFF1769D2.toInt(), 0xFF153D79.toInt()), 17)
+            elevation = dp(3).toFloat()
+            isClickable = true
+            isFocusable = true
             setOnClickListener { onClick() }
         }
-        screenRoot.addView(button, matchWrap().apply { topMargin = dp(9) })
+        screenRoot.addView(action, matchWrap().apply {
+            topMargin = dp(8)
+            bottomMargin = dp(2)
+        })
     }
 
     private fun addSectionNote(message: String) {
@@ -143,20 +204,33 @@ class MainActivity : AppCompatActivity() {
     private fun addBackButton() = addAction("← Quay về trang chủ", { showHome() })
 
     private fun showHome() {
-        resetScreen("DICHVIDEO AI", "Chọn đúng mô-đun để thao tác riêng, giao diện gọn và không chồng chức năng.")
-        addAction("① Video nguồn\nChọn video / tải video", { showSourceModule() })
-        addAction("② Dịch video", { showTranslateModule() })
-        addAction("③ Tách video", { showSplitModule() })
-        addAction("④ Ghép video", { showMergeModule() })
-        addAction("Hàng đợi tác vụ nền", {
-            status.text = "Các tác vụ OCR, tách và ghép được quản lý bởi hàng đợi Android; xem thông báo DICHVIDEO AI để theo dõi."
+        resetScreen("Trung tâm xử lý video", "Tải phim, quét chữ và quản lý các công cụ trong một nơi.")
+        val hero = TextView(this).apply {
+            text = "DỊCH VIDEO TRUNG QUỐC\\nNhanh gọn • Dễ dùng • Chạy nền"
+            textSize = 17f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            gravity = Gravity.START
+            setPadding(dp(18), dp(20), dp(18), dp(20))
+            background = panelBackground(intArrayOf(0xFF0757B9.toInt(), 0xFF087FC5.toInt(), 0xFF13AFC5.toInt()), 20)
+        }
+        screenRoot.addView(hero, matchWrap().apply { topMargin = dp(8); bottomMargin = dp(10) })
+        addAction("01   TẢI VIDEO / HONGGUO     ›\\nMở trang phim hoặc chọn video từ điện thoại", { showSourceModule() })
+        addAction("02   DỊCH VIDEO                  ›\\nQuét chữ Trung Quốc và quản lý bước dịch", { showTranslateModule() })
+        addAction("03   TÁCH VIDEO                  ›\\nCắt một video theo mốc thời gian", { showSplitModule() })
+        addAction("04   GHÉP VIDEO                 ›\\nNối nhiều clip theo thứ tự đã chọn", { showMergeModule() })
+        addAction("05   TÁC VỤ CHẠY NỀN          ›\\nTheo dõi công việc đang xử lý", {
+            status.text = "Tác vụ được Android quản lý trong nền. Xem thông báo DICHVIDEO AI để theo dõi tiến độ."
         })
         updateButton = Button(this).apply {
-            text = "Kiểm tra cập nhật"
+            text = "KIỂM TRA CẬP NHẬT"
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            background = panelBackground(intArrayOf(0xFF0C9C86.toInt(), 0xFF087A77.toInt()), 16)
             setOnClickListener { checkUpdate(silent = false) }
         }
         screenRoot.addView(updateButton, matchWrap().apply { topMargin = dp(16) })
-        addSectionNote("Tách và ghép hiện xử lý video cục bộ. Phần tải phim từ Hongguo và quy trình dịch hoàn chỉnh đang tiếp tục phát triển.")
+        addSectionNote("Các chức năng đang được hoàn thiện theo từng giai đoạn. Chỉ hiển thị những thao tác hiện có trong ứng dụng.")
     }
 
     private fun showSourceModule() {
