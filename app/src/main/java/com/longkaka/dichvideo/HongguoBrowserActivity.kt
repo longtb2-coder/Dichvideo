@@ -212,7 +212,8 @@ class HongguoBrowserActivity : AppCompatActivity() {
           var desc=clean(meta('og:description')||meta('description'));
           var headings=Array.from(document.querySelectorAll('h1,h2')).map(function(e){return clean(e.innerText)}).filter(Boolean).slice(0,5);
           var count=(document.body.innerText.match(/(?:全|共)\s*\\d+\s*(?:集|话)/)||[])[0]||'';
-          return JSON.stringify({title:title,description:desc,headings:headings.join(' · '),episodeCount:count,url:location.href});
+          var controls=Array.from(document.querySelectorAll('button,a,[role="button"]')).map(function(e){return clean(e.innerText||e.getAttribute('aria-label')||e.title)}).filter(function(v){return v&&/[\u3400-\u9fff]/.test(v)}).slice(0,24);
+          return JSON.stringify({title:title,description:desc,headings:headings.join(' · '),episodeCount:count,controls:controls,url:location.href});
         })()"""
         webView.evaluateJavascript(js) { raw ->
             val data = runCatching { JSONObject(org.json.JSONTokener(raw ?: "null").nextValue() as String) }.getOrNull()
@@ -221,11 +222,12 @@ class HongguoBrowserActivity : AppCompatActivity() {
             val description = data.optString("description")
             val headings = data.optString("headings")
             val episodeCount = data.optString("episodeCount")
-            translatePageText(title, description, headings, episodeCount)
+            val controls = data.optJSONArray("controls") ?: JSONArray()
+            translatePageText(title, description, headings, episodeCount, controls)
         }
     }
 
-    private fun translatePageText(title: String, description: String, headings: String, episodeCount: String) {
+    private fun translatePageText(title: String, description: String, headings: String, episodeCount: String, controls: JSONArray) {
         val generation = ++translationGeneration
         pageStatus.text = "Đang chuẩn bị bộ dịch Trung → Việt miễn phí…"
         Thread {
@@ -240,6 +242,10 @@ class HongguoBrowserActivity : AppCompatActivity() {
                 val translatedDescription = tr(description)
                 val translatedHeadings = tr(headings)
                 val translatedCount = tr(episodeCount)
+                val translatedControls = (0 until minOf(controls.length(), 24)).mapNotNull { index ->
+                    val original = controls.optString(index).trim()
+                    if (original.isBlank()) null else original to tr(original)
+                }
                 runOnUiThread {
                     if (isFinishing || generation != translationGeneration) return@runOnUiThread
                     val result = buildString {
@@ -247,6 +253,10 @@ class HongguoBrowserActivity : AppCompatActivity() {
                         if (translatedDescription.isNotBlank()) append("\n\nNỘI DUNG: ").append(translatedDescription)
                         if (translatedHeadings.isNotBlank()) append("\n\nTHÔNG TIN KHÁC: ").append(translatedHeadings)
                         if (episodeCount.isNotBlank()) append("\n\nSỐ TẬP TRÊN TRANG: ").append(translatedCount.ifBlank { episodeCount })
+                        if (translatedControls.isNotEmpty()) {
+                            append("\n\nCÁC NÚT TRÊN TRANG:")
+                            translatedControls.forEach { (original, translated) -> append("\n• ").append(translated.ifBlank { original }).append("  (").append(original).append(")") }
+                        }
                         append("\n\nTên gốc: ").append(title)
                     }
                     translationPanel.text = result
