@@ -275,7 +275,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 androidx.work.WorkInfo.State.SUCCEEDED -> {
                     progress.visibility = android.view.View.GONE
-                    status.text = info.outputData.getString("message") ?: "Tác vụ nền hoàn tất."
+                    status.text = info.progress.getString("message") ?: info.outputData.getString("message") ?: "Tác vụ nền hoàn tất."
                 }
                 androidx.work.WorkInfo.State.FAILED -> {
                     progress.visibility = android.view.View.GONE
