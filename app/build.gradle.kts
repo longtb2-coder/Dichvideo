@@ -49,5 +49,7 @@ dependencies {
     implementation("com.google.android.material:material:1.12.0")
     // On-device Chinese OCR; no API key or per-request cloud fee.
     implementation("com.google.mlkit:text-recognition-chinese:16.0.1")
+    // On-device Chinese-to-Vietnamese translation; downloads language models on demand.
+    implementation("com.google.mlkit:translate:17.0.3")
     testImplementation("junit:junit:4.13.2")
 }
