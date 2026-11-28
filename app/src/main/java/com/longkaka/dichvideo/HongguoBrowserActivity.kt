@@ -22,6 +22,11 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import com.google.android.gms.tasks.Tasks
+import com.google.mlkit.nl.translate.TranslateLanguage
+import com.google.mlkit.nl.translate.Translation
+import com.google.mlkit.nl.translate.Translator
+import com.google.mlkit.nl.translate.TranslatorOptions
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -30,6 +35,9 @@ class HongguoBrowserActivity : AppCompatActivity() {
     private lateinit var webView: WebView
     private lateinit var address: EditText
     private lateinit var pageStatus: TextView
+    private lateinit var translationPanel: TextView
+    private var pageTranslator: Translator? = null
+    private var translationGeneration = 0
     private lateinit var loading: ProgressBar
     private lateinit var episodePanel: LinearLayout
     private lateinit var episodeList: LinearLayout
@@ -76,6 +84,11 @@ class HongguoBrowserActivity : AppCompatActivity() {
             setOnClickListener { loadAddress(address.text.toString()) }
         }, LinearLayout.LayoutParams(dp(56), dp(48)))
         top.addView(Button(this).apply {
+            text = "DỊCH"
+            contentDescription = "Dịch thông tin phim sang tiếng Việt"
+            setOnClickListener { translateCurrentPage() }
+        }, LinearLayout.LayoutParams(dp(58), dp(48)))
+        top.addView(Button(this).apply {
             text = if (desktopMode) "PC" else "ĐT"
             contentDescription = "Chuyển giao diện máy tính hoặc điện thoại"
             setOnClickListener { setDesktopMode(!desktopMode, reload = true); text = if (desktopMode) "PC" else "ĐT" }
@@ -89,6 +102,15 @@ class HongguoBrowserActivity : AppCompatActivity() {
             setPadding(dp(4), dp(4), dp(4), dp(4))
         }
         root.addView(pageStatus)
+        translationPanel = TextView(this).apply {
+            text = "Bản dịch tiếng Việt sẽ hiển thị tại đây."
+            textSize = 13f
+            setTextColor(0xFFEAF2F8.toInt())
+            setBackgroundColor(0xFF1B2A36.toInt())
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            visibility = View.GONE
+        }
+        root.addView(translationPanel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         loading = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
             visibility = View.GONE
@@ -123,6 +145,9 @@ class HongguoBrowserActivity : AppCompatActivity() {
                     return if (target.scheme == "http" || target.scheme == "https") false else true
                 }
                 override fun onPageFinished(view: WebView?, url: String?) {
+                    if (!batchActive) {
+                        pageStatus.text = "Đã mở trang. Bấm DỊCH để xem tên và nội dung phim bằng tiếng Việt."
+                    }
                     if (batchActive) {
                         val generation = ++pageLoadGeneration
                         webView.postDelayed({
@@ -174,6 +199,66 @@ class HongguoBrowserActivity : AppCompatActivity() {
         })
         setContentView(root)
         setDesktopMode(desktopMode, reload = false)
+    }
+
+    /** Translate the current Hongguo title and description locally with ML Kit (no API key). */
+    private fun translateCurrentPage() {
+        if (batchActive) { pageStatus.text = "Đang tải hàng loạt, vui lòng đợi hoàn tất."; return }
+        pageStatus.text = "Đang đọc thông tin phim…"
+        val js = """(function(){
+          function meta(name){var e=document.querySelector('meta[property="'+name+'"],meta[name="'+name+'"]');return e?(e.content||''):'';}
+          function clean(v){return String(v||'').replace(/\\s+/g,' ').trim().slice(0,1200);}
+          var title=clean(meta('og:title')||document.querySelector('h1')?.innerText||document.title);
+          var desc=clean(meta('og:description')||meta('description'));
+          var headings=Array.from(document.querySelectorAll('h1,h2')).map(function(e){return clean(e.innerText)}).filter(Boolean).slice(0,5);
+          var count=(document.body.innerText.match(/(?:全|共)\\s*\\d+\\s*(?:集|话)/)||[])[0]||'';
+          return JSON.stringify({title:title,description:desc,headings:headings.join(' · '),episodeCount:count,url:location.href});
+        })()"""
+        webView.evaluateJavascript(js) { raw ->
+            val data = runCatching { JSONObject(org.json.JSONTokener(raw ?: "null").nextValue() as String) }.getOrNull()
+            if (data == null) { pageStatus.text = "Không đọc được thông tin trang này."; return@evaluateJavascript }
+            val title = data.optString("title").takeIf { it.isNotBlank() } ?: "Hongguo"
+            val description = data.optString("description")
+            val headings = data.optString("headings")
+            val episodeCount = data.optString("episodeCount")
+            translatePageText(title, description, headings, episodeCount)
+        }
+    }
+
+    private fun translatePageText(title: String, description: String, headings: String, episodeCount: String) {
+        val generation = ++translationGeneration
+        pageStatus.text = "Đang chuẩn bị bộ dịch Trung → Việt miễn phí…"
+        Thread {
+            var translator: Translator? = null
+            try {
+                translator = Translation.getClient(TranslatorOptions.Builder()
+                    .setSourceLanguage(TranslateLanguage.CHINESE)
+                    .setTargetLanguage(TranslateLanguage.VIETNAMESE).build())
+                Tasks.await(translator.downloadModelIfNeeded())
+                fun tr(value: String): String = if (value.isBlank()) "" else Tasks.await(translator!!.translate(value)).trim()
+                val translatedTitle = tr(title)
+                val translatedDescription = tr(description)
+                val translatedHeadings = tr(headings)
+                val translatedCount = tr(episodeCount)
+                runOnUiThread {
+                    if (isFinishing || generation != translationGeneration) return@runOnUiThread
+                    val result = buildString {
+                        append("TÊN PHIM: ").append(translatedTitle.ifBlank { title })
+                        if (translatedDescription.isNotBlank()) append("\\n\\nNỘI DUNG: ").append(translatedDescription)
+                        if (translatedHeadings.isNotBlank()) append("\\n\\nTHÔNG TIN KHÁC: ").append(translatedHeadings)
+                        if (episodeCount.isNotBlank()) append("\\n\\nSỐ TẬP TRÊN TRANG: ").append(translatedCount.ifBlank { episodeCount })
+                        append("\\n\\nTên gốc: ").append(title)
+                    }
+                    translationPanel.text = result
+                    translationPanel.visibility = View.VISIBLE
+                    pageStatus.text = "Đã dịch thông tin trang bằng bộ dịch trên thiết bị."
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    if (generation == translationGeneration) pageStatus.text = "Không dịch được lúc này. Kiểm tra mạng để tải bộ ngôn ngữ Trung–Việt rồi thử lại."
+                }
+            } finally { translator?.close() }
+        }.start()
     }
 
     private fun setDesktopMode(enabled: Boolean, reload: Boolean) {
@@ -423,6 +508,8 @@ class HongguoBrowserActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        translationGeneration++
+        pageTranslator?.close()
         if (::webView.isInitialized) { webView.stopLoading(); webView.destroy() }
         super.onDestroy()
     }
