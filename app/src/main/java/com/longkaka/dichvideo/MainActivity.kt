@@ -79,7 +79,7 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(20), dp(24), dp(20), dp(28))
         }
-        scroll.addView(screenRoot, android.widget.ScrollView.LayoutParams(
+        scroll.addView(screenRoot, ViewGroup.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
         setContentView(scroll)
