@@ -19,3 +19,7 @@ Mở repo bằng Android Studio hoặc dùng GitHub Actions workflow `Android CI
 ## Phiên bản
 
 Mã phiên bản được quản lý tại `app/build.gradle.kts`. Mỗi bản phát hành tăng `versionCode`; tạo GitHub Release và đính kèm APK có tên `DICHVIDEO.apk`.
+
+## Nghiên cứu tham khảo
+
+Danh sách phần mềm, dự án mã nguồn mở và quyết định tích hợp được ghi tại [`docs/REFERENCE_RESEARCH.md`](docs/REFERENCE_RESEARCH.md). Đây là tài liệu nghiên cứu; các mô hình và thư viện chỉ được tích hợp sau khi kiểm tra giấy phép và thử nghiệm thực tế.
