@@ -169,7 +169,10 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, dp(14), 0, dp(8))
         }
         screenRoot.addView(selectedVideo, matchWrap())
-        addAction("Mở Hongguo trong DICHVIDEO AI", {\n            startActivity(Intent(this, HongguoBrowserActivity::class.java))\n        })\n        addAction("Chọn video từ điện thoại", { videoPicker.launch(arrayOf("video/*")) })
+        addAction("Mở Hongguo trong DICHVIDEO AI", {
+            startActivity(Intent(this, HongguoBrowserActivity::class.java))
+        })
+        addAction("Chọn video từ điện thoại", { videoPicker.launch(arrayOf("video/*")) })
         val linkInput = EditText(this).apply {
             hint = "Dán liên kết tập phim / Hongguo"
             setTextColor(0xFFFFFFFF.toInt())
