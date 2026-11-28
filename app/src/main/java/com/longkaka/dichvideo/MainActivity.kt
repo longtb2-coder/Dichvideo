@@ -371,7 +371,7 @@ class MainActivity : AppCompatActivity() {
         addAction("CHỌN CÁCH ĐỌC", { chooseVoiceMode(settings.voiceMode) })
         addAction("CÀI / TẢI GIỌNG TIẾNG VIỆT", {
             status.text = "Mở cài đặt giọng đọc Android. Chọn bộ đọc tiếng Việt và tải giọng ngoại tuyến nếu thiết bị hỗ trợ."
-            startActivity(Intent(Settings.ACTION_TTS_SETTINGS))
+            startActivity(Intent(Settings.ACTION_TEXT_TO_SPEECH_SETTINGS))
         })
         addAction("TẠO GIỌNG ĐỌC THỬ", {
             enqueueBackgroundJob(
@@ -672,7 +672,7 @@ class MainActivity : AppCompatActivity() {
                             .apply()
                     }
                     val outputPath = info.outputData.getString("output_path")
-                    if (info.inputData.getString(MediaJobWorker.KEY_ACTION) == MediaJobWorker.ACTION_TTS_SAMPLE && !outputPath.isNullOrBlank()) {
+                    if (info.outputData.getString("job_action") == MediaJobWorker.ACTION_TTS_SAMPLE && !outputPath.isNullOrBlank()) {
                         ttsPreviewPath = outputPath
                         status.text = "Đã tạo giọng đọc thử. Bấm NGHE GIỌNG ĐỌC MẪU VỪA TẠO để nghe."
                     } else {
