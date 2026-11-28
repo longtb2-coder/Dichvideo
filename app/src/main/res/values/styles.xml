@@ -1,0 +1,9 @@
+<resources>
+    <style name="Theme.Dichvideo" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="colorPrimary">#1565C0</item>
+        <item name="colorPrimaryVariant">#0D47A1</item>
+        <item name="colorSecondary">#26A69A</item>
+        <item name="android:statusBarColor">#0D47A1</item>
+        <item name="android:navigationBarColor">#101820</item>
+    </style>
+</resources>
