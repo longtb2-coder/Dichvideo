@@ -333,39 +333,7 @@ class MainActivity : AppCompatActivity() {
             status.text = "Trước tiên hãy chọn video phim."
             return
         }
-        scanButton.isEnabled = false
-        progress.visibility = android.view.View.VISIBLE
-        progress.isIndeterminate = false
-        progress.progress = 0
-        status.text = "Đang chuẩn bị quét chữ Trung Quốc…"
-        scanResultText.text = "OCR chạy trên thiết bị; video gốc không bị thay đổi."
-        scanExecutor.execute {
-            try {
-                val result = FrameTextScanner(this).scan(uri) { percent, message ->
-                    runOnUiThread {
-                        progress.progress = percent
-                        status.text = message
-                    }
-                }
-                runOnUiThread {
-                    progress.visibility = android.view.View.GONE
-                    progress.isIndeterminate = true
-                    scanButton.isEnabled = true
-                    val count = result.detections.size
-                    val trackCount = result.tracks.size
-                    scanResultText.text = "OCR: $count lượt phát hiện → $trackCount nhóm vùng chữ theo thời gian trong ${result.sampledFrames} khung hình.\nBáo cáo: ${result.reportFile.name}\nMới phát hiện và theo dõi; chưa xóa chữ hoặc xuất video."
-                    status.text = if (count > 0) "Quét hoàn tất. Có dữ liệu vùng chữ để phát triển bước phục hồi nền." else "Quét hoàn tất nhưng chưa nhận diện được chữ Trung Quốc ở các khung đã lấy mẫu."
-                }
-            } catch (e: Exception) {
-                runOnUiThread {
-                    progress.visibility = android.view.View.GONE
-                    progress.isIndeterminate = true
-                    scanButton.isEnabled = true
-                    status.text = "Quét OCR thất bại: ${e.message ?: "Lỗi không xác định"}"
-                    scanResultText.text = "Kiểm tra video có thể đọc được và thử lại."
-                }
-            }
-        }
+        startBatchOcr(listOf(uri))
     }
 
     private fun downloadUpdate(url: String) {
