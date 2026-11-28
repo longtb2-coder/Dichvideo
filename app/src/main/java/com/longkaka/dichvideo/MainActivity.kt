@@ -139,7 +139,7 @@ class MainActivity : AppCompatActivity() {
                         updateButton.setOnClickListener { checkUpdate(silent = false) }
                     }
                     is AppUpdater.Result.Error -> {
-                        if (!silent) status.text = "Không kiểm tra được cập nhật: ${result.message}"
+                        status.text = if (silent) "Chưa kiểm tra được phiên bản. ${result.message}" else "Không kiểm tra được cập nhật: ${result.message}"
                         updateButton.text = "Thử kiểm tra lại"
                         updateButton.setOnClickListener { checkUpdate(silent = false) }
                     }
