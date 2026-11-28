@@ -38,3 +38,8 @@ This is the implementation contract for the app. A stage is not considered done 
 - Heavy OCR, inpainting and speech models may require a local/remote worker. Do not promise unlimited free GPU hosting; keep worker configuration separate from the Android app.
 - Prefer open-source models and avoid paid API keys by default.
 - Release updates are distributed through GitHub Releases and installed via Android's system package installer.
+
+
+## Separate video utilities (2026-11-28)
+
+The app navigation has three distinct functions: **Dịch video**, **Tách video**, and **Ghép video**. Splitting and merging are optional utilities and can support the long-video workflow (split → process each part → merge by original segment index). Detailed media requirements and validation gates are in `docs/VIDEO_SPLIT_MERGE_DESIGN.md`. These utilities are not implemented or verified yet; do not show a success state or claim a usable exported clip until the Android media implementation and sample playback tests are complete.
