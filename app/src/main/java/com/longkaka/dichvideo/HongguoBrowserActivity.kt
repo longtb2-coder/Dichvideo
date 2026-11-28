@@ -202,7 +202,7 @@ class HongguoBrowserActivity : AppCompatActivity() {
           });
           if(data){
             var detail=data.seriesDetail, sid=String(detail.series_id||data.series_id||'');
-            var vids=detail.vid_list.map(String), rawCount=detail.accessible_episode_cnt, count=/^\\d+$/.test(String(rawCount))?Number(rawCount):null;
+            var vids=detail.vid_list.map(String), rawCount=detail.accessible_episode_cnt, count=/^\d+$/.test(String(rawCount))?Number(rawCount):null;
             if(/^\d{1,30}$/.test(sid)&&vids.length&&vids.every(function(v){return /^\d{1,30}$/.test(v); })){
               return JSON.stringify({kind:'series',title:String(detail.series_name||document.title||'Phim'),seriesId:sid,
                 accessibleCount:count!==null&&Number.isFinite(count)&&count>=0?Math.min(count,vids.length):null,
