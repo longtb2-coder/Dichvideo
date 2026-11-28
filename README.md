@@ -10,6 +10,10 @@
 - Unit tests cho gom track được đưa vào CI.
 - **Chưa có xóa chữ/inpainting, dịch lời thoại, TTS, phụ đề hoặc xuất video dịch.** Chưa gọi mô-đun OCR là hoàn thiện cho tới khi thử với video phim thật.
 
+## Ba chức năng chính
+
+Ứng dụng được tổ chức thành ba mô-đun độc lập: **Dịch video**, **Tách video**, và **Ghép video**. Tách/ghép cũng có thể dùng để chia phim dài thành các phần, xử lý từng phần rồi ghép lại theo đúng thứ tự gốc. Thiết kế chi tiết, điều kiện tương thích và tiêu chí kiểm thử nằm tại [`docs/VIDEO_SPLIT_MERGE_DESIGN.md`](docs/VIDEO_SPLIT_MERGE_DESIGN.md). Hiện phần tách/ghép đang ở giai đoạn thiết kế, chưa tuyên bố đã xuất video thực tế.
+
 ## Cập nhật trong ứng dụng
 
 Ứng dụng kiểm tra GitHub Releases tại `longtb2-coder/Dichvideo`. Khi có Release mới kèm APK, màn hình cập nhật sẽ cho phép tải APK và mở trình cài đặt Android để cập nhật đè lên bản hiện tại. Android yêu cầu người dùng xác nhận cài đặt.
