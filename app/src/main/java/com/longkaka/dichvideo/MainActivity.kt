@@ -3,6 +3,10 @@ package com.longkaka.dichvideo
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import android.content.ContentResolver
+import android.database.Cursor
+import android.provider.OpenableColumns
+import androidx.activity.result.contract.ActivityResultContracts
 import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
@@ -19,6 +23,14 @@ class MainActivity : AppCompatActivity() {
     private lateinit var updateButton: Button
     private lateinit var progress: ProgressBar
     private lateinit var updater: AppUpdater
+    private lateinit var selectedVideo: TextView
+    private val videoPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
+            getSharedPreferences("dichvideo", MODE_PRIVATE).edit().putString("video_uri", uri.toString()).apply()
+            showVideo(uri)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -61,6 +73,17 @@ class MainActivity : AppCompatActivity() {
         updateButton = Button(this).apply {
             text = "Kiểm tra cập nhật"
             setOnClickListener { checkUpdate(silent = false) }
+        }
+        val pickVideoButton = Button(this).apply {
+            text = "Chọn video phim từ điện thoại"
+            setOnClickListener { videoPicker.launch(arrayOf("video/*")) }
+        }
+        selectedVideo = TextView(this).apply {
+            text = "Chưa chọn video"
+            textSize = 14f
+            setTextColor(0xFFB8C7D9.toInt())
+            gravity = Gravity.CENTER
+            setPadding(0, dp(14), 0, dp(8))
         }
         val info = TextView(this).apply {
             text = "Bản nền ban đầu. Các mô-đun xử lý video sẽ được bổ sung và kiểm thử theo từng bước."
