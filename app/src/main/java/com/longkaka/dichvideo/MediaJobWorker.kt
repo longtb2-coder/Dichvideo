@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.content.Context
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import android.content.pm.ServiceInfo
 import androidx.core.app.NotificationCompat
 import androidx.work.Data
@@ -25,6 +26,8 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
             val output = when (action) {
                 ACTION_OCR_BATCH -> runBatchOcr(readUriStrings())
                 ACTION_OCR_TRANSLATE -> runOcrAndTranslate()
+                ACTION_TTS_SAMPLE -> runTtsSample()
+                ACTION_EXPORT_SUBTITLES -> runSubtitleExport()
                 ACTION_SPLIT -> runSplit()
                 ACTION_MERGE -> runMerge(readUriStrings())
                 else -> return Result.failure()
@@ -103,10 +106,50 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
             setProgressAsync(Data.Builder().putInt("progress", 60 + percent * 39 / 100)
                 .putString("message", message).build())
         }
-        val message = "Đã quét ${scan.sampledFrames} khung hình, nhận diện ${scan.detections.size} vùng chữ và dịch ${translated} nội dung. Báo cáo: ${scan.reportFile.absolutePath}"
+        val timelineFile = TranslatedOcrTimelineBuilder.build(applicationContext, scan.reportFile)
+        val message = "Đã quét ${scan.sampledFrames} khung hình, nhận diện ${scan.detections.size} vùng chữ, dịch ${translated} nội dung và tạo timeline phụ đề. Báo cáo: ${scan.reportFile.absolutePath}"
         setProgressAsync(Data.Builder().putInt("progress", 100).putString("message", message).build())
         return Data.Builder().putString("message", message).putString("report_path", scan.reportFile.absolutePath)
+            .putString("timeline_path", timelineFile.absolutePath)
             .putInt("translated_count", translated).build()
+    }
+
+    private fun runTtsSample(): Data {
+        setProgressAsync(Data.Builder().putInt("progress", 10)
+            .putString("message", "Đang kiểm tra giọng tiếng Việt trên thiết bị…").build())
+        val directory = applicationContext.getExternalFilesDir(Environment.DIRECTORY_MUSIC)
+            ?: File(applicationContext.filesDir, "Music")
+        val output = File(directory, "DICHVIDEO_tts_preview_${System.currentTimeMillis()}.wav")
+        val engine = VietnameseTtsEngine(applicationContext)
+        try {
+            setProgressAsync(Data.Builder().putInt("progress", 35)
+                .putString("message", "Đang tạo âm thanh mẫu bằng bộ giọng đã cài…").build())
+            engine.synthesizeToFile("Xin chào. Đây là giọng đọc tiếng Việt thử nghiệm của Dịch Video AI.", output)
+        } finally {
+            engine.close()
+        }
+        val message = "Đã tạo âm thanh thử giọng tiếng Việt. Bạn có thể nghe mẫu trong mục Giọng đọc & Phụ đề."
+        setProgressAsync(Data.Builder().putInt("progress", 100).putString("message", message).build())
+        return Data.Builder().putString("message", message)
+            .putString("job_action", ACTION_TTS_SAMPLE)
+            .putString("output_path", output.absolutePath).build()
+    }
+
+    private fun runSubtitleExport(): Data {
+        val uri = inputData.getString(KEY_URI)?.let(Uri::parse) ?: error("Thiếu video nguồn.")
+        val timelinePath = inputData.getString(KEY_TIMELINE_PATH)?.takeIf { it.isNotBlank() }
+            ?: error("Thiếu file timeline lời thoại/phụ đề.")
+        val mode = runCatching {
+            SubtitleMode.valueOf(inputData.getString(KEY_SUBTITLE_MODE) ?: SubtitleMode.SMART_HYBRID.name)
+        }.getOrDefault(SubtitleMode.SMART_HYBRID)
+        val result = TimedSubtitleVideoExporter(applicationContext).export(uri, File(timelinePath), mode) { percent, message ->
+            setProgressAsync(Data.Builder().putInt("progress", percent).putString("message", message).build())
+        }
+        return Data.Builder().putString("job_action", ACTION_EXPORT_SUBTITLES)
+            .putString("message", "Đã xuất video phụ đề: ${result.file.absolutePath}")
+            .putString("output_path", result.file.absolutePath)
+            .putLong("output_duration_ms", result.durationMs)
+            .putBoolean("output_has_audio", result.hasAudio).build()
     }
 
     private fun runSplit(): Data {
@@ -153,10 +196,14 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
         const val KEY_PROCESS_PROFILE = "processing_profile"
         const val KEY_START_MS = "start_ms"
         const val KEY_END_MS = "end_ms"
+        const val KEY_TIMELINE_PATH = "timeline_path"
+        const val KEY_SUBTITLE_MODE = "subtitle_mode"
         const val ACTION_OCR_BATCH = "ocr_batch"
         const val ACTION_OCR_TRANSLATE = "ocr_translate"
+        const val ACTION_TTS_SAMPLE = "tts_sample"
         const val ACTION_SPLIT = "split"
         const val ACTION_MERGE = "merge"
+        const val ACTION_EXPORT_SUBTITLES = "export_subtitles"
         private const val CHANNEL = "dichvideo_media_jobs"
         private const val NOTIFICATION_ID = 4701
     }

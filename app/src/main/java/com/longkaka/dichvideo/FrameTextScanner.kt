@@ -38,9 +38,11 @@ class FrameTextScanner(private val context: Context) {
                 if (bitmap != null) {
                     try {
                         val recognized = Tasks.await(recognizer.process(InputImage.fromBitmap(bitmap, 0)))
-                        recognized.textBlocks.forEach { block ->
-                            val value = block.text.trim()
-                            val box = block.boundingBox
+                        // Track each OCR line separately instead of one large text block.
+                        // This preserves individual subtitle/title rows for later mask generation.
+                        recognized.textBlocks.flatMap { it.lines }.forEach { line ->
+                            val value = line.text.trim()
+                            val box = line.boundingBox
                             if (value.isNotEmpty() && box != null && containsChinese(value)) {
                                 val clipped = Rect(box)
                                 clipped.left = clipped.left.coerceIn(0, bitmap.width)

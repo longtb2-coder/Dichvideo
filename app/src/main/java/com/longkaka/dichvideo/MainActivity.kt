@@ -1,6 +1,7 @@
 package com.longkaka.dichvideo
 
 import android.app.Activity
+import android.media.MediaPlayer
 import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
@@ -10,9 +11,9 @@ import android.net.Uri
 import android.content.ContentResolver
 import android.database.Cursor
 import android.provider.OpenableColumns
+import android.provider.Settings
 import androidx.activity.result.contract.ActivityResultContracts
 import android.os.Bundle
-import android.provider.Settings
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.Button
@@ -41,6 +42,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var scanButton: Button
     private lateinit var scanResultText: TextView
     private var currentVideoUri: Uri? = null
+    private var ttsPreviewPath: String? = null
+    private var ttsPreviewPlayer: MediaPlayer? = null
     private val importedVideos = mutableListOf<Uri>()
     private val scanExecutor = Executors.newSingleThreadExecutor()
     private val sourceVideoPicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -52,7 +55,7 @@ class MainActivity : AppCompatActivity() {
             currentVideoUri = importedVideos.firstOrNull()
             currentVideoUri?.let { getSharedPreferences("dichvideo", MODE_PRIVATE).edit().putString("video_uri", it.toString()).apply() }
             saveImportedVideoList()
-            if (::selectedVideo.isInitialized) renderImportedVideos()
+            showTranslateModule()
             status.text = "Đã nhập thêm ${uris.size} video. Tổng cộng ${importedVideos.size} video đã lưu để xử lý sau."
         }
     }
@@ -232,13 +235,8 @@ class MainActivity : AppCompatActivity() {
             background = panelBackground(intArrayOf(0xFF0757B9.toInt(), 0xFF087FC5.toInt(), 0xFF13AFC5.toInt()), 20)
         }
         screenRoot.addView(hero, matchWrap().apply { topMargin = dp(8); bottomMargin = dp(10) })
-        addAction("01   NHẬP VIDEO                    ›\nChọn nhiều video hoặc nhập cả loạt từ điện thoại", { showSourceModule() })
-        addAction("02   DỊCH VIDEO                  ›\nQuét chữ Trung Quốc và quản lý bước dịch", { showTranslateModule() })
-        addAction("03   TÁCH VIDEO                  ›\nCắt một video theo mốc thời gian", { showSplitModule() })
-        addAction("04   GHÉP VIDEO                 ›\nNối nhiều clip theo thứ tự đã chọn", { showMergeModule() })
-        addAction("05   TÁC VỤ CHẠY NỀN          ›\nTheo dõi công việc đang xử lý", {
-            status.text = "Tác vụ được Android quản lý trong nền. Xem thông báo DICHVIDEO AI để theo dõi tiến độ."
-        })
+        addAction("01   DỊCH VIDEO                    ›\nNhập video, chọn giọng, chỉnh khung và xử lý", { showTranslateModule() })
+        addAction("02   GHÉP / TÁCH VIDEO             ›\nChọn nhiều video để ghép hoặc cắt từng đoạn", { showSplitMergeModule() })
         updateButton = Button(this).apply {
             text = "KIỂM TRA CẬP NHẬT"
             isAllCaps = false
@@ -272,7 +270,7 @@ class MainActivity : AppCompatActivity() {
         })
         renderImportedVideos()
         addSectionNote("Video được lưu vào danh sách đầu vào của ứng dụng để dùng cho bước dịch sau. Việc nhập video không tự tải từ website và không tự chạy OCR/dịch.")
-        addBackButton()
+        addAction("← Quay lại Dịch video", { showTranslateModule() })
     }
 
     private fun restoreImportedVideoList() {
@@ -325,33 +323,37 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showTranslateModule() {
-        resetScreen("DỊCH VIDEO", "Các thao tác dịch được gom tại đây; không lẫn với công cụ tách hoặc ghép.")
+        resetScreen("DỊCH VIDEO", "Luồng dịch tập trung: nhập video → giọng đọc → khung dịch → xử lý.")
         selectedVideo = TextView(this).apply {
-            text = currentVideoUri?.let { "Video hiện chọn: ${it.lastPathSegment ?: "video"}" } ?: "Chưa chọn video"
+            text = if (importedVideos.isNotEmpty()) {
+                "Đã nhập ${importedVideos.size} video/tập. Video đầu tiên sẽ được dùng cho thao tác đơn."
+            } else {
+                currentVideoUri?.let { "Video hiện chọn: ${getVideoDisplayName(it)}" } ?: "Chưa nhập video"
+            }
             textSize = 14f
             setTextColor(0xFFEAF2F8.toInt())
             gravity = Gravity.CENTER
             setPadding(0, dp(12), 0, dp(8))
         }
         screenRoot.addView(selectedVideo, matchWrap())
-        scanButton = Button(this).apply {
-            text = "Quét chữ Trung Quốc (OCR)"
-            setOnClickListener { startChineseOcrScan() }
-        }
-        screenRoot.addView(scanButton, matchWrap().apply { topMargin = dp(8) })
-        addAction("Quét OCR nhiều video / nhiều tập", { batchScanPicker.launch(arrayOf("video/*")) })
-        addAction("DUYỆT VÙNG CHỮ ĐÃ QUÉT", { openLatestOcrReview() })
-        addAction("Quét và dịch chữ Trung Quốc sang tiếng Việt", { startOcrTranslate() })
-        addAction("GIỌNG ĐỌC & PHỤ ĐỀ", { showVoiceSubtitleSettings() })
+        addAction("01   NHẬP VIDEO / CHỌN NHIỀU TẬP", {
+            sourceVideoPicker.launch(arrayOf("video/*"))
+        })
+        addAction("02   CHỌN GIỌNG ĐỌC & ÂM LƯỢNG", { showVoiceSubtitleSettings() })
+        addAction("03   QUÉT CHỮ / TẠO KHUNG DỊCH", { startChineseOcrScan() })
+        addAction("04   CHỈNH SỬA KHUNG & VỊ TRÍ DỊCH", { openLatestOcrReview() })
+        addAction("05   QUÉT VÀ DỊCH CHỮ TRÊN HÌNH", { startOcrTranslate() })
+        addAction("06   XUẤT VIDEO PHỤ ĐỀ ĐÃ DỊCH", { startSubtitleExport() })
+        addAction("QUÉT OCR HÀNG LOẠT NHIỀU TẬP", { batchScanPicker.launch(arrayOf("video/*")) })
         scanResultText = TextView(this).apply {
-            text = "Kết quả OCR sẽ hiển thị tại đây."
+            text = "Tiến độ và kết quả tác vụ sẽ hiển thị tại đây."
             textSize = 14f
             setTextColor(0xFFEAF2F8.toInt())
             gravity = Gravity.CENTER
             setPadding(0, dp(12), 0, dp(8))
         }
         screenRoot.addView(scanResultText, matchWrap())
-        addSectionNote("Hiện có OCR và báo cáo vùng chữ. Xóa chữ bằng tái tạo nền, dịch lời thoại, giọng Việt đồng bộ và xuất video dịch chưa hoàn thiện.")
+        addSectionNote("Lưu ý: hiện có nhập nhiều video, OCR, dịch chữ trong hình và chỉnh khung. Xóa chữ khỏi hình, nhận dạng thoại, giọng đọc lời thoại và xuất video dịch hoàn chỉnh vẫn đang được phát triển.")
         addBackButton()
     }
 
@@ -368,10 +370,25 @@ class MainActivity : AppCompatActivity() {
         }
         screenRoot.addView(summary, matchWrap())
         addAction("CHỌN CÁCH ĐỌC", { chooseVoiceMode(settings.voiceMode) })
+        addAction("CÀI / TẢI GIỌNG TIẾNG VIỆT", {
+            status.text = "Mở cài đặt giọng đọc Android. Chọn bộ đọc tiếng Việt và tải giọng ngoại tuyến nếu thiết bị hỗ trợ."
+            try {
+                startActivity(Intent("com.android.settings.TTS_SETTINGS"))
+            } catch (_: Exception) {
+                status.text = "Thiết bị không mở được trang cài giọng đọc. Hãy vào Cài đặt Android → Trợ năng hoặc Ngôn ngữ & nhập liệu → Đầu ra chuyển văn bản thành giọng nói."
+            }
+        })
+        addAction("TẠO GIỌNG ĐỌC THỬ", {
+            enqueueBackgroundJob(
+                Data.Builder().putString(MediaJobWorker.KEY_ACTION, MediaJobWorker.ACTION_TTS_SAMPLE).build(),
+                "Đã đưa tác vụ tạo giọng đọc thử vào hàng đợi nền."
+            )
+        })
+        addAction("NGHE GIỌNG ĐỌC MẪU VỪA TẠO", { playTtsPreview() })
         addAction("CHỌN KIỂU PHỤ ĐỀ", { chooseSubtitleMode(settings.subtitleMode) })
         addAction("ĐIỀU CHỈNH ÂM LƯỢNG", { showVoiceSubtitleVolumes(settings) })
-        addSectionNote("Mặc định thông minh: lời thoại ở dưới màn hình; chữ trên cảnh như biển hiệu được dịch tại vị trí chữ gốc. Cài đặt này đã được lưu, nhưng bộ nhận dạng lời thoại, TTS và xuất phụ đề vẫn đang được tích hợp; chưa tạo video dịch hoàn chỉnh.")
-        addBackButton()
+        addSectionNote("Giọng đọc thử dùng bộ đọc tiếng Việt có sẵn trên điện thoại, không cần API trả phí. Nếu chưa có giọng Việt, hãy tải trong cài đặt Android. Đây mới là kiểm tra TTS; nhận dạng lời thoại, căn thời gian và ghép thành video dịch vẫn chưa hoàn thiện.")
+        addAction("← Quay lại Dịch video", { showTranslateModule() })
     }
 
     private fun voiceModeLabel(mode: VoiceMode): String = when (mode) {
@@ -505,6 +522,13 @@ class MainActivity : AppCompatActivity() {
         startActivity(Intent(this, TextRemovalReviewActivity::class.java)
             .putExtra(TextRemovalReviewActivity.EXTRA_URI, uri)
             .putExtra(TextRemovalReviewActivity.EXTRA_REPORT, reportPath))
+    }
+
+    private fun showSplitMergeModule() {
+        resetScreen("GHÉP / TÁCH VIDEO", "Hai công cụ riêng trong cùng một khu vực.")
+        addAction("TÁCH VIDEO", { showSplitModule() })
+        addAction("GHÉP NHIỀU VIDEO", { showMergeModule() })
+        addBackButton()
     }
 
     private fun showSplitModule() {
@@ -652,7 +676,17 @@ class MainActivity : AppCompatActivity() {
                             .putString("latest_ocr_review_manifest", info.outputData.getString("review_manifest_path"))
                             .apply()
                     }
-                    status.text = info.progress.getString("message") ?: info.outputData.getString("message") ?: "Tác vụ nền hoàn tất."
+                    info.outputData.getString("timeline_path")?.let { timeline ->
+                        getSharedPreferences("dichvideo", MODE_PRIVATE).edit()
+                            .putString("latest_timeline_path", timeline).apply()
+                    }
+                    val outputPath = info.outputData.getString("output_path")
+                    if (info.outputData.getString("job_action") == MediaJobWorker.ACTION_TTS_SAMPLE && !outputPath.isNullOrBlank()) {
+                        ttsPreviewPath = outputPath
+                        status.text = "Đã tạo giọng đọc thử. Bấm NGHE GIỌNG ĐỌC MẪU VỪA TẠO để nghe."
+                    } else {
+                        status.text = info.progress.getString("message") ?: info.outputData.getString("message") ?: "Tác vụ nền hoàn tất."
+                    }
                 }
                 androidx.work.WorkInfo.State.FAILED -> {
                     progress.visibility = android.view.View.GONE
@@ -724,6 +758,28 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
+    private fun startSubtitleExport() {
+        val uri = currentVideoUri
+        if (uri == null) {
+            status.text = "Trước tiên hãy nhập/chọn video."
+            return
+        }
+        val timelinePath = getSharedPreferences("dichvideo", MODE_PRIVATE)
+            .getString("latest_timeline_path", null)
+        if (timelinePath.isNullOrBlank() || !java.io.File(timelinePath).isFile) {
+            status.text = "Chưa có timeline phụ đề. Hãy chạy bước 05 QUÉT VÀ DỊCH CHỮ TRÊN HÌNH trước."
+            return
+        }
+        val mode = VoiceSubtitleSettingsStore.load(this).subtitleMode
+        enqueueBackgroundJob(
+            Data.Builder().putString(MediaJobWorker.KEY_ACTION, MediaJobWorker.ACTION_EXPORT_SUBTITLES)
+                .putString(MediaJobWorker.KEY_URI, uri.toString())
+                .putString(MediaJobWorker.KEY_TIMELINE_PATH, timelinePath)
+                .putString(MediaJobWorker.KEY_SUBTITLE_MODE, mode.name).build(),
+            "Đã đưa xuất video phụ đề vào hàng đợi nền. Âm thanh gốc sẽ được giữ nguyên ở bước này."
+        )
+    }
+
     private fun startChineseOcrScan() {
         val uri = currentVideoUri
         if (uri == null) {
@@ -749,6 +805,38 @@ class MainActivity : AppCompatActivity() {
                 updateButton.isEnabled = true
             }
         }
+    }
+
+    private fun playTtsPreview() {
+        val path = ttsPreviewPath
+        if (path.isNullOrBlank() || !java.io.File(path).isFile) {
+            status.text = "Chưa có file giọng đọc thử. Hãy bấm TẠO GIỌNG ĐỌC THỬ trước."
+            return
+        }
+        try {
+            ttsPreviewPlayer?.release()
+            ttsPreviewPlayer = MediaPlayer().apply {
+                setDataSource(path)
+                setOnCompletionListener { player ->
+                    player.release()
+                    if (ttsPreviewPlayer === player) ttsPreviewPlayer = null
+                }
+                prepare()
+                start()
+            }
+            status.text = "Đang phát giọng đọc thử tiếng Việt."
+        } catch (e: Exception) {
+            ttsPreviewPlayer?.release()
+            ttsPreviewPlayer = null
+            status.text = "Không phát được file giọng đọc: ${e.message}"
+        }
+    }
+
+    override fun onDestroy() {
+        try { ttsPreviewPlayer?.release() } catch (_: Exception) { }
+        ttsPreviewPlayer = null
+        scanExecutor.shutdown()
+        super.onDestroy()
     }
 
     private fun matchWrap() = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
