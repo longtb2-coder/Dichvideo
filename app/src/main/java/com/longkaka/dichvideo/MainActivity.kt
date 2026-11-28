@@ -96,9 +96,27 @@ class MainActivity : AppCompatActivity() {
         root.addView(subtitle, matchWrap())
         root.addView(status, matchWrap())
         root.addView(progress, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(4)))
+        root.addView(pickVideoButton, matchWrap().apply { topMargin = dp(10) })
+        root.addView(selectedVideo, matchWrap())
         root.addView(updateButton, matchWrap().apply { topMargin = dp(18) })
         root.addView(info, matchWrap())
         setContentView(root)
+        getSharedPreferences("dichvideo", MODE_PRIVATE).getString("video_uri", null)?.let { saved ->
+            try { showVideo(Uri.parse(saved)) } catch (_: Exception) { }
+        }
+    }
+
+    private fun showVideo(uri: Uri) {
+        var displayName = uri.lastPathSegment ?: "Video đã chọn"
+        var cursor: Cursor? = null
+        try {
+            cursor = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            if (cursor?.moveToFirst() == true) {
+                val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (index >= 0) displayName = cursor.getString(index) ?: displayName
+            }
+        } catch (_: Exception) { } finally { cursor?.close() }
+        selectedVideo.text = "Video đã chọn: $displayName"
     }
 
     private fun checkUpdate(silent: Boolean) {
