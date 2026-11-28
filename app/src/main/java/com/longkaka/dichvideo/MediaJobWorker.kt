@@ -12,6 +12,9 @@ import androidx.work.Data
 import androidx.work.ForegroundInfo
 import androidx.work.Worker
 import androidx.work.WorkerParameters
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
 
 /** Durable foreground entry point for long-running user-requested media operations. */
 class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
@@ -40,7 +43,7 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
 
     private fun runBatchOcr(uriStrings: List<String>): Data {
         require(uriStrings.isNotEmpty()) { "Chưa chọn tập phim." }
-        val reports = mutableListOf<String>()
+        val reports = mutableListOf<Pair<String, String>>()
         val failures = mutableListOf<String>()
         uriStrings.forEachIndexed { index, raw ->
             if (isStopped) throw InterruptedException("Tác vụ đã bị dừng.")
@@ -57,7 +60,7 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
                         setForegroundAsync(foregroundInfo("Tập ${index + 1}/${uriStrings.size} • $percent%"))
                     }
                 }
-                reports += result.reportFile.absolutePath
+                reports += raw to result.reportFile.absolutePath
             } catch (e: Exception) {
                 if (isStopped) throw e
                 failures += "Tập ${index + 1}: ${e.message ?: "lỗi OCR"}"
@@ -67,11 +70,21 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
                 .putString("message", "Đã xử lý $completed/${uriStrings.size} tập • thành công ${reports.size}, lỗi ${failures.size}").build())
         }
         require(reports.isNotEmpty()) { "Không quét thành công tập nào. Lỗi: ${failures.joinToString("; ")}" }
-        val summary = "OCR hoàn tất: ${reports.size}/${uriStrings.size} tập. Báo cáo: ${reports.joinToString("; ")}" +
+        val manifestJson = JSONObject().put("schemaVersion", 1).put("items", JSONArray())
+        reports.forEach { (sourceUri, reportPath) ->
+            manifestJson.getJSONArray("items").put(JSONObject()
+                .put("sourceUri", sourceUri)
+                .put("reportPath", reportPath))
+        }
+        val manifestDir = File(applicationContext.filesDir, "scan_reports").apply { mkdirs() }
+        val manifestFile = File(manifestDir, "batch_review_${System.currentTimeMillis()}.json")
+        manifestFile.writeText(manifestJson.toString(2), Charsets.UTF_8)
+        val summary = "OCR hoàn tất: ${reports.size}/${uriStrings.size} tập. Báo cáo: ${reports.joinToString("; ") { it.second }}" +
             if (failures.isEmpty()) "" else " • Lỗi: ${failures.joinToString("; ")}"
         return Data.Builder().putString("message", summary.take(9000))
-            .putString("report_path", reports.firstOrNull())
-            .putString("source_uri", uriStrings.firstOrNull())
+            .putString("report_path", reports.firstOrNull()?.second)
+            .putString("source_uri", reports.firstOrNull()?.first)
+            .putString("review_manifest_path", manifestFile.absolutePath)
             .putInt("success_count", reports.size).putInt("failure_count", failures.size).build()
     }
 
