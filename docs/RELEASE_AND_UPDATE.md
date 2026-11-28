@@ -24,3 +24,16 @@ APK debug dùng khóa debug của máy build. Do GitHub Actions runner mới có
 ## GitHub Actions
 
 Workflow `Android CI` build debug APK cho kiểm tra và lưu dưới dạng artifact. Khi phát hành, cần cấu hình signing secrets và workflow phát hành APK ký đúng khóa. Không bật phát hành APK release chưa ký.
+
+## Thiết lập ký bản cập nhật (làm một lần)
+
+GitHub Actions cần 4 repository secrets để ký APK với cùng một khóa:
+
+- `DICHVIDEO_KEYSTORE_BASE64`: nội dung file keystore được mã hóa Base64.
+- `DICHVIDEO_STORE_PASSWORD`: mật khẩu keystore.
+- `DICHVIDEO_KEY_ALIAS`: alias của khóa.
+- `DICHVIDEO_KEY_PASSWORD`: mật khẩu khóa.
+
+Thêm trong GitHub: **Settings → Secrets and variables → Actions → New repository secret**. Tạo keystore mới và giữ bản sao ngoại tuyến an toàn. Không gửi keystore/mật khẩu trong chat, không commit chúng vào repo. Nếu chưa cấu hình secrets, workflow phát hành sẽ dừng thay vì tạo APK không thể cập nhật.
+
+**Lần cài đầu:** APK debug từ CI chỉ để thử nghiệm. Bản cài đầu tiên dùng lâu dài phải là APK release đã ký bằng keystore cố định; sau đó mọi Release dùng cùng khóa sẽ cập nhật đè được.
