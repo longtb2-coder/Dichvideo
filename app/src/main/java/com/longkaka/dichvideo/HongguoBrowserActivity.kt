@@ -40,11 +40,14 @@ class HongguoBrowserActivity : AppCompatActivity() {
     private var batchActive = false
     private var seriesPage: String? = null
     private var pageLoadGeneration = 0
+    private var desktopMode = true
+    private var mobileUserAgent: String? = null
 
     private data class Episode(val title: String, val url: String, val seriesId: String? = null, val videoId: String? = null, val available: Boolean? = null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        desktopMode = getSharedPreferences("hongguo_browser", MODE_PRIVATE).getBoolean("desktop_mode", true)
         buildBrowserUi()
         loadAddress(intent.getStringExtra(EXTRA_URL)?.takeIf { it.isNotBlank() } ?: DEFAULT_URL)
     }
@@ -71,7 +74,12 @@ class HongguoBrowserActivity : AppCompatActivity() {
         top.addView(Button(this).apply {
             text = "Mở"
             setOnClickListener { loadAddress(address.text.toString()) }
-        }, LinearLayout.LayoutParams(dp(64), dp(48)))
+        }, LinearLayout.LayoutParams(dp(56), dp(48)))
+        top.addView(Button(this).apply {
+            text = if (desktopMode) "PC" else "ĐT"
+            contentDescription = "Chuyển giao diện máy tính hoặc điện thoại"
+            setOnClickListener { setDesktopMode(!desktopMode, reload = true); text = if (desktopMode) "PC" else "ĐT" }
+        }, LinearLayout.LayoutParams(dp(48), dp(48)))
         root.addView(top)
 
         pageStatus = TextView(this).apply {
@@ -92,6 +100,11 @@ class HongguoBrowserActivity : AppCompatActivity() {
             settings.domStorageEnabled = true
             settings.loadsImagesAutomatically = true
             settings.mediaPlaybackRequiresUserGesture = true
+            settings.useWideViewPort = true
+            settings.loadWithOverviewMode = true
+            settings.setSupportZoom(true)
+            settings.builtInZoomControls = true
+            settings.displayZoomControls = false
             settings.setSupportMultipleWindows(false)
             CookieManager.getInstance().setAcceptCookie(true)
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
@@ -160,6 +173,18 @@ class HongguoBrowserActivity : AppCompatActivity() {
             setPadding(dp(4), dp(5), dp(4), dp(2))
         })
         setContentView(root)
+        setDesktopMode(desktopMode, reload = false)
+    }
+
+    private fun setDesktopMode(enabled: Boolean, reload: Boolean) {
+        desktopMode = enabled
+        getSharedPreferences("hongguo_browser", MODE_PRIVATE).edit().putBoolean("desktop_mode", enabled).apply()
+        if (!::webView.isInitialized) return
+        val desktopUa = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+        if (mobileUserAgent == null) mobileUserAgent = webView.settings.userAgentString
+        webView.settings.userAgentString = if (enabled) desktopUa else mobileUserAgent!!
+        pageStatus.text = if (enabled) "Đang dùng giao diện máy tính Hongguo." else "Đang dùng giao diện điện thoại Hongguo."
+        if (reload) webView.url?.let { webView.loadUrl(it) }
     }
 
     private fun loadAddress(raw: String) {
@@ -333,7 +358,7 @@ class HongguoBrowserActivity : AppCompatActivity() {
             val reason = result?.optString("reason").orEmpty()
             val ep = queue.getOrNull(queueIndex)
             if (ep != null && direct.isNotBlank() && isDirectVideo(direct)) {
-                enqueueDownload(direct, "Mozilla/5.0 (Linux; Android 10) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36", null, "video/mp4", ep.title)
+                enqueueDownload(direct, webView.settings.userAgentString, null, "video/mp4", ep.title)
                 pageStatus.text = "Đã lấy được MP4 công khai của tập " + (queueIndex + 1) + "/" + queue.size + " và gửi vào hàng đợi tải."
             } else if (ep != null) {
                 pageStatus.text = when (reason) {
