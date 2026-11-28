@@ -21,6 +21,7 @@ internal object ReviewedBoxTimeline {
         val valid = observations
             .filter { it.timeMs >= 0L && isValid(it.box) }
             .map { Keyframe(it.timeMs, clamp(it.box)) }
+            .filter { isValid(it.box) }
             .sortedBy { it.timeMs }
             .distinctBy { it.timeMs }
 
