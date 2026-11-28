@@ -164,7 +164,7 @@ class TextRemovalReviewActivity : Activity() {
         val all = Button(this).apply {
             text = "LƯU TẤT CẢ VÀ HOÀN TẤT DUYỆT"
             setOnClickListener {
-                saveCurrentDecision(showToast = false)
+                if (!saveCurrentDecision(showToast = false)) return@setOnClickListener
                 saveReview()
             }
         }
@@ -183,7 +183,10 @@ class TextRemovalReviewActivity : Activity() {
             val button = Button(this).apply {
                 text = "${if (index == selectedIndex) "▶ " else ""}Vùng ${index + 1} • ${track.optString("text").take(48)} • ${format(track.optLong("firstSeenMs"))}–${format(track.optLong("lastSeenMs"))} • ${if (accepted) "ĐÃ DUYỆT" else "CHƯA DUYỆT"}"
                 isAllCaps = false
-                setOnClickListener { saveCurrentDecision(showToast = false); selectTrack(index) }
+                setOnClickListener {
+                    if (!saveCurrentDecision(showToast = false)) return@setOnClickListener
+                    selectTrack(index)
+                }
             }
             trackList.addView(button, fullParams())
         }
@@ -241,8 +244,8 @@ class TextRemovalReviewActivity : Activity() {
         }.start()
     }
 
-    private fun saveCurrentDecision(showToast: Boolean = true) {
-        if (selectedIndex !in tracks.indices) return
+    private fun saveCurrentDecision(showToast: Boolean = true): Boolean {
+        if (selectedIndex !in tracks.indices) return false
         val from = startTime.text.toString().toDoubleOrNull()
         val to = endTime.text.toString().toDoubleOrNull()
         val l = left.text.toString().toDoubleOrNull()
@@ -252,7 +255,7 @@ class TextRemovalReviewActivity : Activity() {
         if (from == null || to == null || l == null || t == null || r == null || b == null ||
             from < 0 || to <= from || l < 0 || t < 0 || r > 1 || b > 1 || l >= r || t >= b) {
             Toast.makeText(this, "Thời gian hoặc tọa độ không hợp lệ. Tọa độ phải nằm trong khoảng 0 đến 1.", Toast.LENGTH_LONG).show()
-            return
+            return false
         }
         decisions[selectedIndex] = JSONObject()
             .put("trackId", tracks[selectedIndex].optInt("id"))
@@ -266,6 +269,7 @@ class TextRemovalReviewActivity : Activity() {
             .put("maskType", "user_brush_glyph_mask")
         if (showToast) Toast.makeText(this, "Đã lưu duyệt vùng ${selectedIndex + 1}.", Toast.LENGTH_SHORT).show()
         renderTrackList()
+        return true
     }
 
     private fun saveReview() {
@@ -290,7 +294,10 @@ class TextRemovalReviewActivity : Activity() {
                     .put("maskType", "none_unreviewed")
             }
         }
-        val approved = decisions.values.count { it.optBoolean("approved") }
+        val approvedTracks = decisions.values.count { it.optBoolean("approved") }
+        val approvedWithBrush = decisions.values.count {
+            it.optBoolean("approved") && (it.optJSONArray("maskStrokes")?.length() ?: 0) > 0
+        }
         val array = JSONArray()
         decisions.toSortedMap().values.forEach { array.put(it) }
         val output = JSONObject()
@@ -301,7 +308,8 @@ class TextRemovalReviewActivity : Activity() {
             .put("mode", "review")
             .put("quality", "high")
             .put("runtime", "hybrid")
-            .put("approvedCount", approved)
+            .put("approvedCount", approvedWithBrush)
+            .put("approvedTrackCount", approvedTracks)
             .put("trackCount", tracks.size)
             .put("maskAuthoring", "manual_brush_only_no_restoration")
             .put("tracks", array)
@@ -309,7 +317,7 @@ class TextRemovalReviewActivity : Activity() {
         val file = File(dir, "review_${System.currentTimeMillis()}.json")
         file.writeText(output.toString(2), Charsets.UTF_8)
         getSharedPreferences("dichvideo", MODE_PRIVATE).edit().putString("latest_text_review", file.absolutePath).apply()
-        Toast.makeText(this, "Đã lưu duyệt: $approved/${tracks.size} vùng được chấp nhận. Chưa xóa video; dữ liệu duyệt đã lưu.", Toast.LENGTH_LONG).show()
+        Toast.makeText(this, "Đã lưu: $approvedTracks vùng được duyệt, $approvedWithBrush vùng có nét mặt nạ. Chưa xóa video; dữ liệu duyệt đã lưu.", Toast.LENGTH_LONG).show()
         setResult(RESULT_OK)
         finish()
     }
