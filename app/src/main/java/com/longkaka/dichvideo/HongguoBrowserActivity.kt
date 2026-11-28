@@ -281,9 +281,11 @@ class HongguoBrowserActivity : AppCompatActivity() {
 
     /** Visit each selected episode and enqueue only ordinary direct video files. */
     private fun inspectEpisodeMedia(generation: Int) {
-        val expectedVid = JSONObject.quote(queue.getOrNull(queueIndex)?.videoId ?: "")
+        val currentEpisode = queue.getOrNull(queueIndex)
+        val expectedVid = JSONObject.quote(currentEpisode?.videoId ?: "")
+        val expectedSid = JSONObject.quote(currentEpisode?.seriesId ?: "")
         val js = """(function(){
-          var expectedVid=__VID__, result={url:'',reason:'NO_PUBLIC_MP4'};
+          var expectedVid=__VID__, expectedSid=__SID__, result={url:'',reason:'NO_PUBLIC_MP4'};
           function readRouter(){
             if(window._ROUTER_DATA)return window._ROUTER_DATA;
             var html=document.documentElement.innerHTML,m=html.match(/(?:window\.)?_ROUTER_DATA\s*=\s*(\{)/);
@@ -304,7 +306,11 @@ class HongguoBrowserActivity : AppCompatActivity() {
               if(!v||v['@type']!=='VideoObject'||!v.contentUrl||!v.url)return;
               try{
                 var page=new URL(v.url,location.href),media=new URL(v.contentUrl,location.href);
-                if(page.origin!==location.origin||page.pathname!==expectedPath)return;
+                if(page.origin!==location.origin)return;
+                var exactPage=page.pathname===expectedPath;
+                var canonicalPage=expectedSid&&page.pathname==='/player/'+expectedSid&&
+                  media.pathname.indexOf('/video/public/'+expectedVid+'/')===0;
+                if(!exactPage&&!canonicalPage)return;
                 if(expectedVid&&media.pathname.indexOf('/video/public/'+expectedVid+'/')!==0)return;
                 if(!/^https?:$/.test(media.protocol))return;
                 result.url=media.href;result.reason=''; 
@@ -316,7 +322,7 @@ class HongguoBrowserActivity : AppCompatActivity() {
             try{var media=new URL(u,location.href);if(media.protocol.startsWith('http')&&(!expectedVid||media.pathname.indexOf('/video/public/'+expectedVid+'/')===0))result.url=media.href;}catch(e){}
           }
           return JSON.stringify(result);
-        })()""".replace("__VID__", expectedVid)
+        })()""".replace("__VID__", expectedVid).replace("__SID__", expectedSid)
         webView.evaluateJavascript(js) { raw ->
             if (!batchActive || generation != pageLoadGeneration) return@evaluateJavascript
             val result = runCatching {
