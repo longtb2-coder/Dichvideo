@@ -46,6 +46,6 @@ class DialogueTimelineTest {
         assertEquals(TtsTimingAction.KEEP_NORMAL, DialogueTimelinePlanner.decideTtsTiming(2000, 1800))
         assertEquals(TtsTimingAction.ADJUST_SPEED, DialogueTimelinePlanner.decideTtsTiming(2000, 2200))
         assertEquals(TtsTimingAction.REWRITE_TRANSLATION, DialogueTimelinePlanner.decideTtsTiming(2000, 2600))
-        assertEquals(1.15f, DialogueTimelinePlanner.recommendedSpeed(1000, 3000))
+        assertEquals(1.15f, DialogueTimelinePlanner.recommendedSpeed(1000, 3000), 0.001f)
     }
 }
