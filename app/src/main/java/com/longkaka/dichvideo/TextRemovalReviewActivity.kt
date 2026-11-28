@@ -158,11 +158,16 @@ class TextRemovalReviewActivity : Activity() {
         val last = saved?.optLong("endMs", track.optLong("lastSeenMs")) ?: track.optLong("lastSeenMs")
         startTime.setText((first / 1000.0).toString())
         endTime.setText((last / 1000.0).toString())
-        val norm = sample.optJSONObject("normalized")
-        val l = saved?.optDouble("left", norm?.optDouble("left") ?: 0.0) ?: (norm?.optDouble("left") ?: 0.0)
-        val t = saved?.optDouble("top", norm?.optDouble("top") ?: 0.0) ?: (norm?.optDouble("top") ?: 0.0)
-        val r = saved?.optDouble("right", norm?.optDouble("right") ?: 0.0) ?: (norm?.optDouble("right") ?: 0.0)
-        val b = saved?.optDouble("bottom", norm?.optDouble("bottom") ?: 0.0) ?: (norm?.optDouble("bottom") ?: 0.0)
+        val frameW = sample.optInt("frameWidth", 1).coerceAtLeast(1)
+        val frameH = sample.optInt("frameHeight", 1).coerceAtLeast(1)
+        val baseL = sample.optDouble("left", 0.0) / frameW
+        val baseT = sample.optDouble("top", 0.0) / frameH
+        val baseR = sample.optDouble("right", 0.0) / frameW
+        val baseB = sample.optDouble("bottom", 0.0) / frameH
+        val l = saved?.optDouble("left", baseL) ?: baseL
+        val t = saved?.optDouble("top", baseT) ?: baseT
+        val r = saved?.optDouble("right", baseR) ?: baseR
+        val b = saved?.optDouble("bottom", baseB) ?: baseB
         left.setText(l.toString()); top.setText(t.toString()); right.setText(r.toString()); bottom.setText(b.toString())
         loadFrame(first)
         renderTrackList()
@@ -211,6 +216,25 @@ class TextRemovalReviewActivity : Activity() {
     }
 
     private fun saveReview() {
+        tracks.forEachIndexed { index, track ->
+            if (!decisions.containsKey(index)) {
+                val samples = track.optJSONArray("samples") ?: JSONArray()
+                val sample = if (samples.length() > 0) samples.getJSONObject(0) else JSONObject()
+                val fw = sample.optInt("frameWidth", 1).coerceAtLeast(1)
+                val fh = sample.optInt("frameHeight", 1).coerceAtLeast(1)
+                decisions[index] = JSONObject()
+                    .put("trackId", track.optInt("id"))
+                    .put("text", track.optString("text"))
+                    .put("approved", false)
+                    .put("startMs", track.optLong("firstSeenMs"))
+                    .put("endMs", track.optLong("lastSeenMs"))
+                    .put("left", sample.optDouble("left", 0.0) / fw)
+                    .put("top", sample.optDouble("top", 0.0) / fh)
+                    .put("right", sample.optDouble("right", 0.0) / fw)
+                    .put("bottom", sample.optDouble("bottom", 0.0) / fh)
+                    .put("coordinateSpace", "normalized_0_1")
+            }
+        }
         val approved = decisions.values.count { it.optBoolean("approved") }
         val array = JSONArray()
         decisions.toSortedMap().values.forEach { array.put(it) }
