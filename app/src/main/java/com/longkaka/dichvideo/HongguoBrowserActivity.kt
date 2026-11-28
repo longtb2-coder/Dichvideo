@@ -41,6 +41,7 @@ class HongguoBrowserActivity : AppCompatActivity() {
     private var queueIndex = 0
     private var batchActive = false
     private var seriesPage: String? = null
+    private var pageLoadGeneration = 0
     private val observedMediaUrls = Collections.synchronizedSet(mutableSetOf<String>())
 
     private data class Episode(val title: String, val url: String)
@@ -118,8 +119,12 @@ class HongguoBrowserActivity : AppCompatActivity() {
                 }
 
                 override fun onPageFinished(view: WebView?, url: String?) {
-                    if (batchActive) webView.postDelayed({ if (batchActive) inspectEpisodeMedia() }, 2600)
-                    else if (url != null) address.setText(url)
+                    if (batchActive) {
+                        val generation = ++pageLoadGeneration
+                        webView.postDelayed({
+                            if (batchActive && generation == pageLoadGeneration) inspectEpisodeMedia(generation)
+                        }, 2600)
+                    } else if (url != null) address.setText(url)
                 }
             }
             setDownloadListener(DownloadListener { url, userAgent, disposition, mimeType, _ ->
@@ -249,7 +254,7 @@ class HongguoBrowserActivity : AppCompatActivity() {
     }
 
     /** Visit each selected episode and enqueue only ordinary direct video files. */
-    private fun inspectEpisodeMedia() {
+    private fun inspectEpisodeMedia(generation: Int) {
         val js = """(function(){
           var out=[], seen={};
           function add(x){try{var u=new URL(x,location.href).href;if(/^https?:/i.test(u)&&!seen[u]){seen[u]=1;out.push(u);}}catch(e){}}
@@ -265,6 +270,7 @@ class HongguoBrowserActivity : AppCompatActivity() {
           return JSON.stringify(out);
         })()"""
         webView.evaluateJavascript(js) { raw ->
+            if (!batchActive || generation != pageLoadGeneration) return@evaluateJavascript
             val pageUrls = runCatching {
                 val value = org.json.JSONTokener(raw ?: "null").nextValue() as String
                 val array = JSONArray(value)
