@@ -2,8 +2,8 @@ name: Phát hành DICHVIDEO AI
 
 on:
   push:
-    tags:
-      - "v*"
+    branches: [ main ]
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -34,15 +34,13 @@ jobs:
           printf '%s' "$DICHVIDEO_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/dichvideo-release.jks"
           test -s "$RUNNER_TEMP/dichvideo-release.jks"
 
-      - name: Kiểm tra phiên bản trong mã nguồn khớp thẻ phát hành
+      - name: Lấy phiên bản phát hành
+        id: version
         run: |
-          TAG_VERSION="${GITHUB_REF_NAME#v}"
           APP_VERSION="$(grep -E 'versionName[[:space:]]*=' app/build.gradle.kts | head -1 | sed -E 's/.*"([^"]+)".*/\1/')"
           test -n "$APP_VERSION"
-          test "$TAG_VERSION" = "$APP_VERSION" || {
-            echo "Thẻ $TAG_VERSION không khớp versionName $APP_VERSION"
-            exit 1
-          }
+          echo "version=$APP_VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=v$APP_VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Biên dịch APK có chữ ký
         env:
@@ -59,9 +57,11 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
           cp "$APK" DICHVIDEO.apk
 
-      - name: Tạo bản phát hành GitHub
+      - name: Tạo hoặc cập nhật bản phát hành GitHub
         uses: softprops/action-gh-release@v2
         with:
-          name: DICHVIDEO AI ${{ github.ref_name }}
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: DICHVIDEO AI v${{ steps.version.outputs.version }}
+          target_commitish: ${{ github.sha }}
           generate_release_notes: true
           files: DICHVIDEO.apk
