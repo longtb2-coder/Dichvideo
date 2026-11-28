@@ -25,6 +25,7 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
             val output = when (action) {
                 ACTION_OCR_BATCH -> runBatchOcr(readUriStrings())
                 ACTION_OCR_TRANSLATE -> runOcrAndTranslate()
+                ACTION_TTS_SAMPLE -> runTtsSample()
                 ACTION_SPLIT -> runSplit()
                 ACTION_MERGE -> runMerge(readUriStrings())
                 else -> return Result.failure()
@@ -109,6 +110,26 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
             .putInt("translated_count", translated).build()
     }
 
+    private fun runTtsSample(): Data {
+        setProgressAsync(Data.Builder().putInt("progress", 10)
+            .putString("message", "Đang kiểm tra giọng tiếng Việt trên thiết bị…").build())
+        val directory = applicationContext.getExternalFilesDir(Environment.DIRECTORY_MUSIC)
+            ?: File(applicationContext.filesDir, "Music")
+        val output = File(directory, "DICHVIDEO_tts_preview_${System.currentTimeMillis()}.wav")
+        val engine = VietnameseTtsEngine(applicationContext)
+        try {
+            setProgressAsync(Data.Builder().putInt("progress", 35)
+                .putString("message", "Đang tạo âm thanh mẫu bằng bộ giọng đã cài…").build())
+            engine.synthesizeToFile("Xin chào. Đây là giọng đọc tiếng Việt thử nghiệm của Dịch Video AI.", output)
+        } finally {
+            engine.close()
+        }
+        val message = "Đã tạo âm thanh thử giọng tiếng Việt. Bạn có thể nghe mẫu trong mục Giọng đọc & Phụ đề."
+        setProgressAsync(Data.Builder().putInt("progress", 100).putString("message", message).build())
+        return Data.Builder().putString("message", message)
+            .putString("output_path", output.absolutePath).build()
+    }
+
     private fun runSplit(): Data {
         val uri = inputData.getString(KEY_URI)?.let(Uri::parse) ?: error("Thiếu video nguồn.")
         val start = inputData.getLong(KEY_START_MS, -1L)
@@ -155,6 +176,7 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
         const val KEY_END_MS = "end_ms"
         const val ACTION_OCR_BATCH = "ocr_batch"
         const val ACTION_OCR_TRANSLATE = "ocr_translate"
+        const val ACTION_TTS_SAMPLE = "tts_sample"
         const val ACTION_SPLIT = "split"
         const val ACTION_MERGE = "merge"
         private const val CHANNEL = "dichvideo_media_jobs"
