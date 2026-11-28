@@ -13,7 +13,6 @@ import android.database.Cursor
 import android.provider.OpenableColumns
 import androidx.activity.result.contract.ActivityResultContracts
 import android.os.Bundle
-import android.provider.Settings
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.Button
@@ -371,7 +370,11 @@ class MainActivity : AppCompatActivity() {
         addAction("CHỌN CÁCH ĐỌC", { chooseVoiceMode(settings.voiceMode) })
         addAction("CÀI / TẢI GIỌNG TIẾNG VIỆT", {
             status.text = "Mở cài đặt giọng đọc Android. Chọn bộ đọc tiếng Việt và tải giọng ngoại tuyến nếu thiết bị hỗ trợ."
-            startActivity(Intent(Settings.ACTION_TEXT_TO_SPEECH_SETTINGS))
+            try {
+                startActivity(Intent("com.android.settings.TTS_SETTINGS"))
+            } catch (_: Exception) {
+                status.text = "Thiết bị không mở được trang cài giọng đọc. Hãy vào Cài đặt Android → Trợ năng hoặc Ngôn ngữ & nhập liệu → Đầu ra chuyển văn bản thành giọng nói."
+            }
         })
         addAction("TẠO GIỌNG ĐỌC THỬ", {
             enqueueBackgroundJob(
