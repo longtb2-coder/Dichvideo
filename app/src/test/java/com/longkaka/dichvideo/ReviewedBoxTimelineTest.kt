@@ -31,6 +31,16 @@ class ReviewedBoxTimelineTest {
         assertTrue(result.all { it.box.left < it.box.right && it.box.top < it.box.bottom })
     }
 
+    @Test fun dropsBoxesThatCollapseOutsideFrameAfterClamping() {
+        val result = ReviewedBoxTimeline.build(
+            listOf(
+                ReviewedBoxTimeline.Keyframe(1000, ReviewedBoxTimeline.Box(-0.9, 0.1, -0.2, 0.5))
+            ), 1000, 2000, fallback
+        )
+        assertTrue(result.all { it.box.left < it.box.right && it.box.top < it.box.bottom })
+        assertEquals(fallback, result.first().box)
+    }
+
     @Test fun rejectsInvalidTimeRange() {
         assertTrue(ReviewedBoxTimeline.build(emptyList(), 10, 10, fallback).isEmpty())
     }
