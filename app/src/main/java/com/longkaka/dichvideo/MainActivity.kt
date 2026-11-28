@@ -270,7 +270,7 @@ class MainActivity : AppCompatActivity() {
         })
         renderImportedVideos()
         addSectionNote("Video được lưu vào danh sách đầu vào của ứng dụng để dùng cho bước dịch sau. Việc nhập video không tự tải từ website và không tự chạy OCR/dịch.")
-        addBackButton()
+        addAction("← Quay lại Dịch video", { showTranslateModule() })
     }
 
     private fun restoreImportedVideoList() {
@@ -323,36 +323,36 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showTranslateModule() {
-        resetScreen("DỊCH VIDEO", "Các thao tác dịch được gom tại đây; không lẫn với công cụ tách hoặc ghép.")
+        resetScreen("DỊCH VIDEO", "Luồng dịch tập trung: nhập video → giọng đọc → khung dịch → xử lý.")
         selectedVideo = TextView(this).apply {
-            text = currentVideoUri?.let { "Video hiện chọn: ${it.lastPathSegment ?: "video"}" } ?: "Chưa chọn video"
+            text = if (importedVideos.isNotEmpty()) {
+                "Đã nhập ${importedVideos.size} video/tập. Video đầu tiên sẽ được dùng cho thao tác đơn."
+            } else {
+                currentVideoUri?.let { "Video hiện chọn: ${getVideoDisplayName(it)}" } ?: "Chưa nhập video"
+            }
             textSize = 14f
             setTextColor(0xFFEAF2F8.toInt())
             gravity = Gravity.CENTER
             setPadding(0, dp(12), 0, dp(8))
         }
         screenRoot.addView(selectedVideo, matchWrap())
-        addAction("01   NHẬP VIDEO / CHỌN NHIỀU TẬP", { showSourceModule() })
-        addAction("02   GIỌNG ĐỌC & PHỤ ĐỀ", { showVoiceSubtitleSettings() })
-        addAction("03   CHỈNH SỬA KHUNG & VỊ TRÍ DỊCH", { openLatestOcrReview() })
-        scanButton = Button(this).apply {
-            text = "Quét chữ Trung Quốc (OCR)"
-            setOnClickListener { startChineseOcrScan() }
-        }
-        screenRoot.addView(scanButton, matchWrap().apply { topMargin = dp(8) })
-        addAction("Quét OCR nhiều video / nhiều tập", { batchScanPicker.launch(arrayOf("video/*")) })
-        addAction("CHỈNH SỬA KHUNG & VỊ TRÍ DỊCH", { openLatestOcrReview() })
-        addAction("Quét và dịch chữ Trung Quốc sang tiếng Việt", { startOcrTranslate() })
-        addAction("GIỌNG ĐỌC & PHỤ ĐỀ", { showVoiceSubtitleSettings() })
+        addAction("01   NHẬP VIDEO / CHỌN NHIỀU TẬP", {
+            sourceVideoPicker.launch(arrayOf("video/*"))
+        })
+        addAction("02   CHỌN GIỌNG ĐỌC & ÂM LƯỢNG", { showVoiceSubtitleSettings() })
+        addAction("03   QUÉT CHỮ / TẠO KHUNG DỊCH", { startChineseOcrScan() })
+        addAction("04   CHỈNH SỬA KHUNG & VỊ TRÍ DỊCH", { openLatestOcrReview() })
+        addAction("05   QUÉT VÀ DỊCH CHỮ TRÊN HÌNH", { startOcrTranslate() })
+        addAction("QUÉT OCR HÀNG LOẠT NHIỀU TẬP", { batchScanPicker.launch(arrayOf("video/*")) })
         scanResultText = TextView(this).apply {
-            text = "Kết quả OCR sẽ hiển thị tại đây."
+            text = "Tiến độ và kết quả tác vụ sẽ hiển thị tại đây."
             textSize = 14f
             setTextColor(0xFFEAF2F8.toInt())
             gravity = Gravity.CENTER
             setPadding(0, dp(12), 0, dp(8))
         }
         screenRoot.addView(scanResultText, matchWrap())
-        addSectionNote("Mục chỉnh sửa dùng để chọn khung chữ và căn vị trí hiển thị bản dịch trên hình; không phải nơi sửa câu chữ bản dịch. Hãy quét OCR trước để mở khung chỉnh sửa.")
+        addSectionNote("Lưu ý: hiện có nhập nhiều video, OCR, dịch chữ trong hình và chỉnh khung. Xóa chữ khỏi hình, nhận dạng thoại, giọng đọc lời thoại và xuất video dịch hoàn chỉnh vẫn đang được phát triển.")
         addBackButton()
     }
 
@@ -383,7 +383,7 @@ class MainActivity : AppCompatActivity() {
         addAction("CHỌN KIỂU PHỤ ĐỀ", { chooseSubtitleMode(settings.subtitleMode) })
         addAction("ĐIỀU CHỈNH ÂM LƯỢNG", { showVoiceSubtitleVolumes(settings) })
         addSectionNote("Giọng đọc thử dùng bộ đọc tiếng Việt có sẵn trên điện thoại, không cần API trả phí. Nếu chưa có giọng Việt, hãy tải trong cài đặt Android. Đây mới là kiểm tra TTS; nhận dạng lời thoại, căn thời gian và ghép thành video dịch vẫn chưa hoàn thiện.")
-        addBackButton()
+        addAction("← Quay lại Dịch video", { showTranslateModule() })
     }
 
     private fun voiceModeLabel(mode: VoiceMode): String = when (mode) {
