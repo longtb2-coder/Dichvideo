@@ -19,6 +19,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.SeekBar
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -341,6 +342,7 @@ class MainActivity : AppCompatActivity() {
         addAction("Quét OCR nhiều video / nhiều tập", { batchScanPicker.launch(arrayOf("video/*")) })
         addAction("DUYỆT VÙNG CHỮ ĐÃ QUÉT", { openLatestOcrReview() })
         addAction("Quét và dịch chữ Trung Quốc sang tiếng Việt", { startOcrTranslate() })
+        addAction("GIỌNG ĐỌC & PHỤ ĐỀ", { showVoiceSubtitleSettings() })
         scanResultText = TextView(this).apply {
             text = "Kết quả OCR sẽ hiển thị tại đây."
             textSize = 14f
@@ -351,6 +353,110 @@ class MainActivity : AppCompatActivity() {
         screenRoot.addView(scanResultText, matchWrap())
         addSectionNote("Hiện có OCR và báo cáo vùng chữ. Xóa chữ bằng tái tạo nền, dịch lời thoại, giọng Việt đồng bộ và xuất video dịch chưa hoàn thiện.")
         addBackButton()
+    }
+
+    private fun showVoiceSubtitleSettings() {
+        val settings = VoiceSubtitleSettingsStore.load(this)
+        resetScreen("GIỌNG ĐỌC & PHỤ ĐỀ", "Lưu lựa chọn cho bước xử lý thoại và phụ đề của video.")
+        val summary = TextView(this).apply {
+            text = "Giọng đọc: ${voiceModeLabel(settings.voiceMode)}\n" +
+                "Phụ đề: ${subtitleModeLabel(settings.subtitleMode)}\n" +
+                "Âm thanh gốc: ${settings.originalAudioPercent}%  •  Giọng Việt: ${settings.vietnameseVoicePercent}%  •  Nhạc: ${settings.backgroundMusicPercent}%"
+            textSize = 14f
+            setTextColor(0xFFEAF2F8.toInt())
+            setPadding(dp(4), dp(12), dp(4), dp(12))
+        }
+        screenRoot.addView(summary, matchWrap())
+        addAction("CHỌN CÁCH ĐỌC", { chooseVoiceMode(settings.voiceMode) })
+        addAction("CHỌN KIỂU PHỤ ĐỀ", { chooseSubtitleMode(settings.subtitleMode) })
+        addAction("ĐIỀU CHỈNH ÂM LƯỢNG", { showVoiceSubtitleVolumes(settings) })
+        addSectionNote("Mặc định thông minh: lời thoại ở dưới màn hình; chữ trên cảnh như biển hiệu được dịch tại vị trí chữ gốc. Cài đặt này đã được lưu, nhưng bộ nhận dạng lời thoại, TTS và xuất phụ đề vẫn đang được tích hợp; chưa tạo video dịch hoàn chỉnh.")
+        addBackButton()
+    }
+
+    private fun voiceModeLabel(mode: VoiceMode): String = when (mode) {
+        VoiceMode.SINGLE_NARRATOR -> "Một giọng đọc xuyên suốt"
+        VoiceMode.MALE_FEMALE -> "Phân giọng nam / nữ theo vai"
+        VoiceMode.CHARACTER_VOICE -> "Gán giọng riêng cho từng nhân vật"
+    }
+
+    private fun subtitleModeLabel(mode: SubtitleMode): String = when (mode) {
+        SubtitleMode.SMART_HYBRID -> "Thông minh kết hợp (khuyên dùng)"
+        SubtitleMode.BOTTOM_ONLY -> "Phụ đề ở dưới màn hình"
+        SubtitleMode.ORIGINAL_POSITION -> "Dịch tại vị trí chữ gốc"
+    }
+
+    private fun chooseVoiceMode(current: VoiceMode) {
+        val options = arrayOf(
+            "Một giọng đọc xuyên suốt",
+            "Phân giọng nam / nữ theo vai",
+            "Gán giọng riêng cho từng nhân vật"
+        )
+        AlertDialog.Builder(this).setTitle("Cách đọc tiếng Việt")
+            .setSingleChoiceItems(options, current.ordinal) { dialog, which ->
+                val selected = VoiceMode.values()[which]
+                VoiceSubtitleSettingsStore.save(this, VoiceSubtitleSettingsStore.load(this).copy(voiceMode = selected))
+                dialog.dismiss()
+                showVoiceSubtitleSettings()
+            }.setNegativeButton("Đóng", null).show()
+    }
+
+    private fun chooseSubtitleMode(current: SubtitleMode) {
+        val options = arrayOf(
+            "Thông minh kết hợp (khuyên dùng)",
+            "Phụ đề ở dưới màn hình",
+            "Dịch tại vị trí chữ gốc"
+        )
+        AlertDialog.Builder(this).setTitle("Kiểu hiển thị phụ đề")
+            .setSingleChoiceItems(options, current.ordinal) { dialog, which ->
+                val selected = SubtitleMode.values()[which]
+                VoiceSubtitleSettingsStore.save(this, VoiceSubtitleSettingsStore.load(this).copy(subtitleMode = selected))
+                dialog.dismiss()
+                showVoiceSubtitleSettings()
+            }.setNegativeButton("Đóng", null).show()
+    }
+
+    private fun showVoiceSubtitleVolumes(settings: VoiceSubtitleSettings) {
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(8))
+        }
+        val originalLabel = TextView(this)
+        val voiceLabel = TextView(this)
+        val musicLabel = TextView(this)
+        fun addRow(label: TextView, title: String, value: Int): SeekBar {
+            label.text = "$title: $value%"
+            label.setTextColor(0xFFEAF2F8.toInt())
+            label.textSize = 14f
+            panel.addView(label, matchWrap())
+            val bar = SeekBar(this).apply {
+                max = 100
+                progress = value
+            }
+            bar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    label.text = "$title: $progress%"
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+            })
+            panel.addView(bar, matchWrap())
+            return bar
+        }
+        val original = addRow(originalLabel, "Âm thanh gốc", settings.originalAudioPercent)
+        val voice = addRow(voiceLabel, "Giọng Việt", settings.vietnameseVoicePercent)
+        val music = addRow(musicLabel, "Nhạc nền", settings.backgroundMusicPercent)
+        AlertDialog.Builder(this).setTitle("Âm lượng phối trộn")
+            .setView(panel)
+            .setPositiveButton("Lưu") { _, _ ->
+                VoiceSubtitleSettingsStore.save(this, settings.copy(
+                    originalAudioPercent = original.progress,
+                    vietnameseVoicePercent = voice.progress,
+                    backgroundMusicPercent = music.progress
+                ))
+                showVoiceSubtitleSettings()
+            }
+            .setNegativeButton("Hủy", null).show()
     }
 
     private fun openLatestOcrReview() {
