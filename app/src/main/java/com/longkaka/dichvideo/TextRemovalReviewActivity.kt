@@ -121,6 +121,13 @@ class TextRemovalReviewActivity : Activity() {
         val row2 = row()
         right = field("Phải"); bottom = field("Dưới")
         row2.addView(right, weightParams()); row2.addView(bottom, weightParams()); root.addView(row2)
+        listOf(left, top, right, bottom).forEach { input ->
+            input.addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = refreshOverlayFromFields()
+                override fun afterTextChanged(s: android.text.Editable?) = Unit
+            })
+        }
         saveButton = Button(this).apply {
             text = "LƯU DUYỆT VÙNG NÀY"
             setOnClickListener { saveCurrentDecision() }
@@ -269,6 +276,15 @@ class TextRemovalReviewActivity : Activity() {
         Toast.makeText(this, "Đã lưu duyệt: $approved/${tracks.size} vùng được chấp nhận. Chưa xóa video; dữ liệu duyệt đã lưu.", Toast.LENGTH_LONG).show()
         setResult(RESULT_OK)
         finish()
+    }
+
+    private fun refreshOverlayFromFields() {
+        if (!::overlay.isInitialized) return
+        val l = left.text.toString().toDoubleOrNull() ?: return
+        val t = top.text.toString().toDoubleOrNull() ?: return
+        val r = right.text.toString().toDoubleOrNull() ?: return
+        val b = bottom.text.toString().toDoubleOrNull() ?: return
+        overlay.setBox(l, t, r, b, sourceFrameWidth, sourceFrameHeight)
     }
 
     private inner class BoxOverlayView : View(this@TextRemovalReviewActivity) {
