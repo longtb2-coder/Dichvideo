@@ -21,6 +21,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import java.util.concurrent.Executors
 import androidx.work.BackoffPolicy
+import androidx.work.ExistingWorkPolicy
 import androidx.work.Data
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
@@ -56,6 +57,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         updater = AppUpdater(this)
         buildUi()
+        observeBackgroundQueue()
         checkUpdate(silent = true)
     }
 
@@ -227,12 +229,32 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
+    private fun observeBackgroundQueue() {
+        WorkManager.getInstance(applicationContext)
+            .getWorkInfosByTagLiveData("dichvideo_media_job")
+            .observe(this) { infos ->
+                val active = infos.firstOrNull { it.state == androidx.work.WorkInfo.State.RUNNING || it.state == androidx.work.WorkInfo.State.ENQUEUED }
+                if (active != null) {
+                    progress.visibility = android.view.View.VISIBLE
+                    if (active.state == androidx.work.WorkInfo.State.RUNNING) {
+                        progress.isIndeterminate = false
+                        progress.progress = active.progress.getInt("progress", 0)
+                        status.text = active.progress.getString("message") ?: "Tác vụ đang chạy dưới nền…"
+                    } else {
+                        progress.isIndeterminate = true
+                        status.text = "Tác vụ đã lưu trong hàng đợi; Android sẽ chạy khi điều kiện phù hợp."
+                    }
+                }
+            }
+    }
+
     private fun enqueueBackgroundJob(data: Data, message: String) {
         val request = OneTimeWorkRequestBuilder<MediaJobWorker>()
             .setInputData(data)
+            .addTag("dichvideo_media_job")
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .build()
-        WorkManager.getInstance(applicationContext).enqueue(request)
+        WorkManager.getInstance(applicationContext).enqueueUniqueWork("dichvideo_media_queue", ExistingWorkPolicy.APPEND_OR_REPLACE, request)
         status.text = message
         scanResultText.text = "Tác vụ được lưu trong hàng đợi Android. Theo dõi thông báo DICHVIDEO AI; mở lại app để tiếp tục quản lý."
         progress.visibility = android.view.View.VISIBLE
