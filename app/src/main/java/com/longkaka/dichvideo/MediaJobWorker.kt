@@ -70,7 +70,10 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
                 .putString("message", "Đã xử lý $completed/${uriStrings.size} tập • thành công ${reports.size}, lỗi ${failures.size}").build())
         }
         require(reports.isNotEmpty()) { "Không quét thành công tập nào. Lỗi: ${failures.joinToString("; ")}" }
-        val manifestJson = JSONObject().put("schemaVersion", 1).put("items", JSONArray())
+        val manifestJson = JSONObject().put("schemaVersion", 2).put("items", JSONArray())
+        inputData.getString(KEY_PROCESS_PROFILE)?.let { raw ->
+            runCatching { JSONObject(raw) }.getOrNull()?.let { manifestJson.put("processingProfile", it) }
+        }
         reports.forEach { (sourceUri, reportPath) ->
             manifestJson.getJSONArray("items").put(JSONObject()
                 .put("sourceUri", sourceUri)
@@ -147,6 +150,7 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
         const val KEY_URIS = "job_uris"
         const val KEY_MANIFEST_ID = "job_manifest_id"
         const val KEY_URI = "job_uri"
+        const val KEY_PROCESS_PROFILE = "processing_profile"
         const val KEY_START_MS = "start_ms"
         const val KEY_END_MS = "end_ms"
         const val ACTION_OCR_BATCH = "ocr_batch"
