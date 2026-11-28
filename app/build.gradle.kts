@@ -3,8 +3,9 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-android {
-    namespace = "com.longkaka.dichvideo"
+val signingStorePath = System.getenv("DICHVIDEO_STORE_FILE")
+
+android {    namespace = "com.longkaka.dichvideo"
     compileSdk = 35
 
     defaultConfig {
@@ -17,9 +18,21 @@ android {
 
     buildFeatures { buildConfig = true }
 
+    signingConfigs {
+        create("release") {
+            if (!signingStorePath.isNullOrBlank()) {
+                storeFile = file(signingStorePath)
+                storePassword = System.getenv("DICHVIDEO_STORE_PASSWORD")
+                keyAlias = System.getenv("DICHVIDEO_KEY_ALIAS")
+                keyPassword = System.getenv("DICHVIDEO_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         debug { }
         release {
+            if (!signingStorePath.isNullOrBlank()) signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
