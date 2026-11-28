@@ -76,5 +76,15 @@ Status: first implementation milestone / architecture and acceptance contract. T
 - Source audio, duration, orientation, resolution and frame rate are preserved.
 - Batch of several videos can pause/resume and reports each video's result separately.
 
-## Current implementation boundary
-The current Android code has multi-video import, background WorkManager, Chinese OCR sampling, and temporal text-box grouping. It does not yet have a review editor, pixel-level mask generation, inpainting backend, hybrid worker client/server, or cleaned-video export. These must be implemented and tested as separate milestones. A successful Gradle build alone is not acceptance evidence.
+## Current implementation boundary (updated 2026-11-28)
+Implemented on Android:
+- OCR track review with accept/exclude, time range and normalized box editing.
+- Manual brush authoring on the representative frame for each track: add mask, erase mask, undo the latest stroke, and clear the track mask.
+- Brush strokes are saved in review JSON as normalized frame coordinates (maskSchema=normalized_frame_strokes_v1), with per-stroke erase flag and width. The review report distinguishes approved tracks from approved tracks that actually contain brush strokes.
+- Save validation prevents leaving the review screen or switching tracks when the current time/box values are invalid.
+
+Important limitations:
+- The brush is currently drawn on one representative frame per track; it is not yet tracked or propagated to every frame/time sample. A user-authored mask is therefore a review artifact, not yet a safe video-wide mask.
+- The red OCR box is still only a search region. The yellow brush overlay is the manually authored mask proposal.
+- No actual pixel removal, inpainting, worker upload, repaired preview, or cleaned-video export is implemented yet. Do not advertise this milestone as completed Chinese-text removal.
+- Android build and signed APK must pass GitHub Actions before distributing an update. A successful Gradle build alone is not acceptance evidence.
