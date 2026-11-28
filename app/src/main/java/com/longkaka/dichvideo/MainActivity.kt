@@ -340,7 +340,8 @@ class MainActivity : AppCompatActivity() {
         addAction("Quét OCR nhiều video / nhiều tập", { batchScanPicker.launch(arrayOf("video/*")) })
         addAction("DUYỆT VÙNG CHỮ ĐÃ QUÉT", {
             val reportPath = getSharedPreferences("dichvideo", MODE_PRIVATE).getString("latest_ocr_report_path", null)
-            val uri = currentVideoUri
+            val savedUri = getSharedPreferences("dichvideo", MODE_PRIVATE).getString("latest_ocr_source_uri", null)
+            val uri = savedUri?.let(Uri::parse) ?: currentVideoUri
             if (reportPath.isNullOrBlank() || uri == null || !java.io.File(reportPath).isFile) {
                 status.text = "Chưa có báo cáo OCR để duyệt. Hãy chọn video và quét OCR trước."
             } else {
@@ -501,7 +502,10 @@ class MainActivity : AppCompatActivity() {
                 androidx.work.WorkInfo.State.SUCCEEDED -> {
                     progress.visibility = android.view.View.GONE
                     info.outputData.getString("report_path")?.let { path ->
-                        getSharedPreferences("dichvideo", MODE_PRIVATE).edit().putString("latest_ocr_report_path", path).apply()
+                        getSharedPreferences("dichvideo", MODE_PRIVATE).edit()
+                            .putString("latest_ocr_report_path", path)
+                            .putString("latest_ocr_source_uri", info.outputData.getString("source_uri"))
+                            .apply()
                     }
                     status.text = info.progress.getString("message") ?: info.outputData.getString("message") ?: "Tác vụ nền hoàn tất."
                 }
