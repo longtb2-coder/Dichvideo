@@ -13,6 +13,7 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import java.util.Collections
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
@@ -50,6 +51,8 @@ class HongguoBrowserActivity : AppCompatActivity() {
     private var pageLoadGeneration = 0
     private var desktopMode = true
     private var mobileUserAgent: String? = null
+    // URLs observed while Hongguo player loads; WebView callbacks run off the UI thread.
+    private val observedMediaUrls = Collections.synchronizedSet(mutableSetOf<String>())
 
     private data class Episode(val title: String, val url: String, val seriesId: String? = null, val videoId: String? = null, val available: Boolean? = null)
 
@@ -140,6 +143,18 @@ class HongguoBrowserActivity : AppCompatActivity() {
                 }
             }
             webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): android.webkit.WebResourceResponse? {
+                    val uri = request?.url
+                    val value = uri?.toString().orEmpty()
+                    val path = uri?.path.orEmpty().lowercase()
+                    if (uri != null && uri.scheme in listOf("http", "https") &&
+                        (path.endsWith(".mp4") || path.endsWith(".m4v") || path.endsWith(".mov") ||
+                         path.endsWith(".webm") || path.endsWith(".m3u8") || path.endsWith(".mpd") ||
+                         path.endsWith(".ts") || path.contains("/video/"))) {
+                        observedMediaUrls.add(value)
+                    }
+                    return super.shouldInterceptRequest(view, request)
+                }
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                     val target = request?.url ?: return false
                     return if (target.scheme == "http" || target.scheme == "https") false else true
@@ -152,7 +167,7 @@ class HongguoBrowserActivity : AppCompatActivity() {
                         val generation = ++pageLoadGeneration
                         webView.postDelayed({
                             if (batchActive && generation == pageLoadGeneration) inspectEpisodeMedia(generation)
-                        }, 2600)
+                        }, 1200)
                     } else if (url != null) address.setText(url)
                 }
             }
@@ -400,18 +415,19 @@ class HongguoBrowserActivity : AppCompatActivity() {
         selected.sorted().forEach { index -> episodes.getOrNull(index)?.let { queue.add(it) } }
         seriesPage = webView.url
         queueIndex = 0
+        observedMediaUrls.clear()
         batchActive = true
         pageStatus.text = "Đang kiểm tra nguồn video của " + queue.size + " tập…"
         webView.loadUrl(queue.first().url)
     }
 
     /** Visit each selected episode and enqueue only ordinary direct video files. */
-    private fun inspectEpisodeMedia(generation: Int) {
+    private fun inspectEpisodeMedia(generation: Int, attempt: Int = 0) {
         val currentEpisode = queue.getOrNull(queueIndex)
         val expectedVid = JSONObject.quote(currentEpisode?.videoId ?: "")
         val expectedSid = JSONObject.quote(currentEpisode?.seriesId ?: "")
         val js = """(function(){
-          var expectedVid=__VID__, expectedSid=__SID__, result={url:'',reason:'NO_PUBLIC_MP4'};
+          var expectedVid=__VID__, expectedSid=__SID__, result={url:'',stream:'',reason:'NO_PUBLIC_MEDIA'};
           function readRouter(){
             if(window._ROUTER_DATA)return window._ROUTER_DATA;
             var html=document.documentElement.innerHTML,m=html.match(/(?:window\.)?_ROUTER_DATA\s*=\s*(\{)/);
@@ -443,10 +459,20 @@ class HongguoBrowserActivity : AppCompatActivity() {
               }catch(e){}
             });
           });
-          if(!result.url){
-            var v=document.querySelector('video'),u=v&&(v.currentSrc||v.src)||'';
-            try{var media=new URL(u,location.href);if(media.protocol.startsWith('http')&&(!expectedVid||media.pathname.indexOf('/video/public/'+expectedVid+'/')===0))result.url=media.href;}catch(e){}
+          function accept(u){
+            try{
+              var media=new URL(u,location.href);
+              if(!/^https?:$/.test(media.protocol))return;
+              var p=media.pathname.toLowerCase();
+              if(expectedVid && p.indexOf('/video/public/'+expectedVid+'/')<0 && p.indexOf(expectedVid)<0)return;
+              if(/\\.(m3u8|mpd)(?:$)/i.test(p)){result.stream=media.href;return;}
+              if(/\\.(mp4|m4v|mov|webm|3gp)(?:$)/i.test(p))result.url=media.href;
+            }catch(e){}
           }
+          if(!result.url){
+            document.querySelectorAll('video,video source,source').forEach(function(v){accept(v.currentSrc||v.src||v.getAttribute('src')||'');});
+          }
+          try{performance.getEntriesByType('resource').forEach(function(e){accept(e.name||'');});}catch(e){}
           return JSON.stringify(result);
         })()""".replace("__VID__", expectedVid).replace("__SID__", expectedSid)
         webView.evaluateJavascript(js) { raw ->
@@ -456,20 +482,36 @@ class HongguoBrowserActivity : AppCompatActivity() {
                 JSONObject(value)
             }.getOrNull()
             val direct = result?.optString("url").orEmpty()
+            val stream = result?.optString("stream").orEmpty()
             val reason = result?.optString("reason").orEmpty()
             val ep = queue.getOrNull(queueIndex)
-            if (ep != null && direct.isNotBlank() && isDirectVideo(direct)) {
-                enqueueDownload(direct, webView.settings.userAgentString, null, "video/mp4", ep.title)
-                pageStatus.text = "Đã lấy được MP4 công khai của tập " + (queueIndex + 1) + "/" + queue.size + " và gửi vào hàng đợi tải."
+            val observed = synchronized(observedMediaUrls) { observedMediaUrls.toList() }
+            val candidate = (listOf(direct) + observed).firstOrNull { it.isNotBlank() && isDirectVideo(it) && (ep?.videoId.isNullOrBlank() || it.contains(ep!!.videoId!!)) }.orEmpty()
+            if (ep != null && candidate.isNotBlank()) {
+                val mime = when (candidate.substringBefore('?').substringAfterLast('.', "").lowercase()) {
+                    "webm" -> "video/webm"
+                    "mov" -> "video/quicktime"
+                    "3gp" -> "video/3gpp"
+                    else -> "video/mp4"
+                }
+                enqueueDownload(candidate, webView.settings.userAgentString, null, mime, ep.title)
+                pageStatus.text = "Đã tìm thấy nguồn video trực tiếp tập " + (queueIndex + 1) + "/" + queue.size + ". Đang đưa vào tải…"
+            } else if (ep != null && stream.isNotBlank()) {
+                pageStatus.text = "Đã nhận diện luồng HLS/DASH ở tập " + (queueIndex + 1) + "/" + queue.size + ". Phiên bản này chưa ghép luồng thành MP4; không tải playlist giả làm video."
+            } else if (ep != null && attempt < 9 && reason != "LOCKED_OR_PROTECTED") {
+                pageStatus.text = "Đang chờ trình phát cung cấp nguồn video… (" + (attempt + 1) + "/10)"
+                webView.postDelayed({ if (batchActive && generation == pageLoadGeneration) inspectEpisodeMedia(generation, attempt + 1) }, 900)
+                return@evaluateJavascript
             } else if (ep != null) {
                 pageStatus.text = when (reason) {
                     "LOCKED_OR_PROTECTED" -> "Tập " + (queueIndex + 1) + "/" + queue.size + ": trang đánh dấu tập khóa hoặc phát có bảo vệ."
-                    else -> "Tập " + (queueIndex + 1) + "/" + queue.size + ": trang không cung cấp MP4 công khai cho tập này."
+                    else -> "Không tìm thấy tệp video tải trực tiếp cho tập " + (queueIndex + 1) + "/" + queue.size + "."
                 }
             }
+            observedMediaUrls.clear()
             queueIndex++
             if (queueIndex < queue.size) {
-                webView.postDelayed({ webView.loadUrl(queue[queueIndex].url) }, 500)
+                webView.postDelayed({ observedMediaUrls.clear(); webView.loadUrl(queue[queueIndex].url) }, 700)
             } else {
                 batchActive = false
                 val backToSeries = seriesPage
