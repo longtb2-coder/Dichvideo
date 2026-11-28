@@ -89,3 +89,13 @@ Important limitations:
 - The red OCR box is still only a search region. The yellow brush overlay is the manually authored mask proposal.
 - No actual pixel removal, inpainting, worker upload, repaired preview, or cleaned-video export is implemented yet. Do not advertise this milestone as completed Chinese-text removal.
 - Android build and signed APK must pass GitHub Actions before distributing an update. A successful Gradle build alone is not acceptance evidence.
+
+
+## Mốc tiếp theo: timeline vùng OCR đã duyệt (schema 3)
+
+Màn hình review hiện lưu thêm `temporalBoxTrack` cho từng track. Timeline gồm các keyframe hộp OCR đã chuẩn hóa theo khung hình (0–1), sắp theo thời gian, có điểm đầu/cuối theo khoảng thời gian người dùng duyệt. Hộp OCR chỉ là **vùng tìm kiếm/đăng ký**, không phải mặt nạ nét chữ và tuyệt đối không được dùng để tô/xóa nguyên hình chữ nhật.
+
+- Nét cọ thủ công hiện vẫn chỉ nằm trên khung đại diện của track; chưa được truyền theo chuyển động.
+- Keyframe này chưa được nội suy thành mask video. Bộ xử lý sau này phải tạo mask nét chữ riêng cho từng frame, theo dõi chuyển động và dừng nội suy khi gặp scene cut hoặc khoảng trống quá dài.
+- Track chỉ xuất keyframe thời gian; không có pixel video nào được sửa ở mốc này.
+- Unit tests mới kiểm tra sắp xếp keyframe, chuẩn hóa tọa độ, bỏ box không hợp lệ và khoảng thời gian sai. Chưa có kết quả build/CI xác nhận trong môi trường này.
