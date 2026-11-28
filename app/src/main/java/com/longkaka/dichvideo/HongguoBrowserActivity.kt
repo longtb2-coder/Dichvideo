@@ -14,19 +14,33 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import org.json.JSONArray
+import org.json.JSONObject
 
-/** In-app Hongguo browser. Android DownloadManager owns direct file transfers. */
+/** Hongguo browser with selectable episode discovery and batch direct downloads. */
 class HongguoBrowserActivity : AppCompatActivity() {
     private lateinit var webView: WebView
     private lateinit var address: EditText
     private lateinit var pageStatus: TextView
     private lateinit var loading: ProgressBar
+    private lateinit var episodePanel: LinearLayout
+    private lateinit var episodeList: LinearLayout
+    private val episodes = mutableListOf<Episode>()
+    private val selected = linkedSetOf<Int>()
+    private val queue = mutableListOf<Episode>()
+    private var queueIndex = 0
+    private var batchActive = false
+    private var seriesPage: String? = null
+
+    private data class Episode(val title: String, val url: String)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -41,11 +55,10 @@ class HongguoBrowserActivity : AppCompatActivity() {
             setPadding(dp(8), dp(8), dp(8), dp(8))
         }
         val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val back = Button(this).apply {
+        top.addView(Button(this).apply {
             text = "‹"
-            contentDescription = "Quay lại trang trước"
             setOnClickListener { if (webView.canGoBack()) webView.goBack() else finish() }
-        }
+        }, LinearLayout.LayoutParams(dp(48), dp(48)))
         address = EditText(this).apply {
             hint = "Địa chỉ Hongguo hoặc link phim"
             isSingleLine = true
@@ -53,13 +66,11 @@ class HongguoBrowserActivity : AppCompatActivity() {
             setHintTextColor(0xFF9FB0C0.toInt())
             textSize = 13f
         }
-        val go = Button(this).apply {
+        top.addView(address, LinearLayout.LayoutParams(0, dp(48), 1f))
+        top.addView(Button(this).apply {
             text = "Mở"
             setOnClickListener { loadAddress(address.text.toString()) }
-        }
-        top.addView(back, LinearLayout.LayoutParams(dp(48), dp(48)))
-        top.addView(address, LinearLayout.LayoutParams(0, dp(48), 1f))
-        top.addView(go, LinearLayout.LayoutParams(dp(64), dp(48)))
+        }, LinearLayout.LayoutParams(dp(64), dp(48)))
         root.addView(top)
 
         pageStatus = TextView(this).apply {
@@ -68,16 +79,12 @@ class HongguoBrowserActivity : AppCompatActivity() {
             setTextColor(0xFFB8C7D9.toInt())
             setPadding(dp(4), dp(4), dp(4), dp(4))
         }
-        root.addView(pageStatus, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ))
+        root.addView(pageStatus)
         loading = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
             visibility = View.GONE
         }
-        root.addView(loading, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(3)
-        ))
+        root.addView(loading, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(3)))
 
         webView = WebView(this).apply {
             settings.javaScriptEnabled = true
@@ -88,84 +95,218 @@ class HongguoBrowserActivity : AppCompatActivity() {
             CookieManager.getInstance().setAcceptCookie(true)
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
             webChromeClient = object : WebChromeClient() {
-                override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                    loading.progress = newProgress
-                    loading.visibility = if (newProgress in 1..99) View.VISIBLE else View.GONE
+                override fun onProgressChanged(view: WebView?, value: Int) {
+                    loading.progress = value
+                    loading.visibility = if (value in 1..99) View.VISIBLE else View.GONE
                 }
                 override fun onReceivedTitle(view: WebView?, title: String?) {
-                    pageStatus.text = title?.takeIf { it.isNotBlank() } ?: view?.url ?: "Hongguo"
+                    if (!batchActive) pageStatus.text = title?.takeIf { it.isNotBlank() } ?: "Hongguo"
                 }
             }
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                     val target = request?.url ?: return false
-                    return if (target.scheme == "http" || target.scheme == "https") false else {
-                        pageStatus.text = "Liên kết ngoài không được mở trong trình duyệt này."
-                        true
-                    }
+                    return if (target.scheme == "http" || target.scheme == "https") false else true
+                }
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    if (batchActive) inspectEpisodeMedia()
+                    else if (url != null) address.setText(url)
                 }
             }
             setDownloadListener(DownloadListener { url, userAgent, disposition, mimeType, _ ->
-                enqueueDownload(url, userAgent, disposition, mimeType)
+                enqueueDownload(url, userAgent, disposition, mimeType, null)
             })
         }
-        root.addView(webView, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
-        ))
-        val hint = TextView(this).apply {
-            text = "Tìm phim → mở trang tập → bấm nút tải nếu website có. Tải trực tiếp sẽ tiếp tục bằng Android Download Manager."
-            textSize = 12f
-            setTextColor(0xFF9FB0C0.toInt())
-            setPadding(dp(4), dp(8), dp(4), dp(4))
+        root.addView(webView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+
+        val controls = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        buttons.addView(Button(this).apply {
+            text = "LẤY DANH SÁCH TẬP"
+            setOnClickListener { discoverEpisodes() }
+        }, LinearLayout.LayoutParams(0, dp(48), 1f))
+        buttons.addView(Button(this).apply {
+            text = "CHỌN TẤT CẢ"
+            setOnClickListener { selected.clear(); selected.addAll(episodes.indices); renderEpisodes() }
+        }, LinearLayout.LayoutParams(0, dp(48), 1f))
+        buttons.addView(Button(this).apply {
+            text = "BỎ CHỌN"
+            setOnClickListener { selected.clear(); renderEpisodes() }
+        }, LinearLayout.LayoutParams(0, dp(48), 1f))
+        controls.addView(buttons)
+        episodePanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
         }
-        root.addView(hint)
+        val scroll = ScrollView(this)
+        episodeList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        scroll.addView(episodeList)
+        episodePanel.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(125)))
+        episodePanel.addView(Button(this).apply {
+            text = "TẢI CÁC TẬP ĐÃ CHỌN"
+            setOnClickListener { startBatch() }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)))
+        controls.addView(episodePanel)
+        root.addView(controls)
+        root.addView(TextView(this).apply {
+            text = "Mở phim → lấy danh sách tập → tích chọn → tải hàng loạt. Chỉ tải được tệp video trực tiếp mà trang cho phép."
+            textSize = 11f
+            setTextColor(0xFF9FB0C0.toInt())
+            setPadding(dp(4), dp(5), dp(4), dp(2))
+        })
         setContentView(root)
     }
 
     private fun loadAddress(raw: String) {
         val input = raw.trim()
-        if (input.isEmpty()) {
-            pageStatus.text = "Nhập địa chỉ trang phim."
-            return
-        }
-        val normalized = if (input.startsWith("http://") || input.startsWith("https://")) input else "https://$input"
+        if (input.isEmpty()) { pageStatus.text = "Nhập địa chỉ trang phim."; return }
+        val normalized = if (input.startsWith("http://") || input.startsWith("https://")) input else "https://" + input
         val uri = runCatching { Uri.parse(normalized) }.getOrNull()
         if (uri == null || uri.scheme !in listOf("http", "https") || uri.host.isNullOrBlank()) {
-            pageStatus.text = "Địa chỉ không hợp lệ. Chỉ hỗ trợ HTTP/HTTPS."
-            return
+            pageStatus.text = "Địa chỉ không hợp lệ."; return
         }
         address.setText(normalized)
         pageStatus.text = "Đang mở trang…"
         webView.loadUrl(normalized)
     }
 
-    private fun enqueueDownload(url: String, userAgent: String?, disposition: String?, mimeType: String?) {
+    /** Read episode-like links currently rendered in the series page DOM. */
+    private fun discoverEpisodes() {
+        if (batchActive) return
+        pageStatus.text = "Đang tìm các tập trên trang phim…"
+        val js = """(function(){
+          var re=/(第\\s*)?\\d+\\s*(集|话|期)|episode\\s*\\d+|tap\\s*\\d+/i;
+          var out=[], seen={};
+          document.querySelectorAll('a[href]').forEach(function(a){
+            var t=(a.innerText||a.textContent||a.getAttribute('aria-label')||'').trim().replace(/\\s+/g,' ');
+            var h=a.href;
+            if(!t||!h||!re.test(t)||seen[h]) return;
+            if(!/^https?:/i.test(h)) return;
+            seen[h]=1; out.push({title:t.slice(0,80),url:h});
+          });
+          return JSON.stringify(out);
+        })()"""
+        webView.evaluateJavascript(js) { raw ->
+            val array = runCatching {
+                val value = org.json.JSONTokener(raw ?: "null").nextValue() as String
+                JSONArray(value)
+            }.getOrNull()
+            episodes.clear()
+            selected.clear()
+            if (array != null) for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
+                val title = item.optString("title")
+                val url = item.optString("url")
+                if (title.isNotBlank() && url.startsWith("http")) episodes.add(Episode(title, url))
+            }
+            if (episodes.isEmpty()) {
+                pageStatus.text = "Không tìm thấy liên kết tập đang hiển thị. Hãy mở mục danh sách tập hoặc cuộn để tải danh sách rồi thử lại."
+                episodePanel.visibility = View.GONE
+            } else {
+                selected.addAll(episodes.indices)
+                renderEpisodes()
+                episodePanel.visibility = View.VISIBLE
+                pageStatus.text = "Tìm thấy " + episodes.size + " tập. Mặc định đã tích chọn tất cả."
+            }
+        }
+    }
+
+    private fun renderEpisodes() {
+        episodeList.removeAllViews()
+        episodes.forEachIndexed { index, episode ->
+            episodeList.addView(CheckBox(this).apply {
+                text = episode.title
+                textSize = 13f
+                setTextColor(0xFFEAF2F8.toInt())
+                isChecked = selected.contains(index)
+                setOnCheckedChangeListener { _, checked ->
+                    if (checked) selected.add(index) else selected.remove(index)
+                }
+            })
+        }
+        pageStatus.text = "Đã chọn " + selected.size + "/" + episodes.size + " tập."
+    }
+
+    private fun startBatch() {
+        if (selected.isEmpty()) { pageStatus.text = "Bạn chưa chọn tập nào."; return }
+        queue.clear()
+        selected.sorted().forEach { index -> episodes.getOrNull(index)?.let { queue.add(it) } }
+        seriesPage = webView.url
+        queueIndex = 0
+        batchActive = true
+        pageStatus.text = "Đang kiểm tra nguồn video của " + queue.size + " tập…"
+        webView.loadUrl(queue.first().url)
+    }
+
+    /** Visit each selected episode and enqueue only ordinary direct video files. */
+    private fun inspectEpisodeMedia() {
+        val js = """(function(){
+          var v=document.querySelector('video'), c=[];
+          if(v&&v.currentSrc)c.push(v.currentSrc);
+          if(v&&v.src)c.push(v.src);
+          document.querySelectorAll('video source,source').forEach(function(s){if(s.src)c.push(s.src);});
+          var u=c.find(function(x){return /^https?:/i.test(x);})||'';
+          return JSON.stringify({url:u});
+        })()"""
+        webView.evaluateJavascript(js) { raw ->
+            val data = runCatching {
+                JSONObject(org.json.JSONTokener(raw ?: "null").nextValue() as String)
+            }.getOrNull()
+            val media = data?.optString("url").orEmpty()
+            val ep = queue.getOrNull(queueIndex)
+            if (ep != null && isDirectVideo(media)) {
+                enqueueDownload(media, webView.settings.userAgentString, null, "video/*", ep.title)
+                pageStatus.text = "Đã đưa tập " + (queueIndex + 1) + "/" + queue.size + " vào hàng đợi tải."
+            } else if (ep != null) {
+                pageStatus.text = "Tập " + (queueIndex + 1) + "/" + queue.size + ": không có tệp video trực tiếp; có thể là luồng HLS/DASH hoặc trình phát bảo vệ."
+            }
+            queueIndex++
+            if (queueIndex < queue.size) {
+                webView.postDelayed({ webView.loadUrl(queue[queueIndex].url) }, 400)
+            } else {
+                batchActive = false
+                val backToSeries = seriesPage
+                if (!backToSeries.isNullOrBlank()) webView.loadUrl(backToSeries)
+                pageStatus.text = "Đã kiểm tra " + queue.size + " tập. Các tệp trực tiếp hợp lệ đã được gửi cho Android Download Manager."
+            }
+        }
+    }
+
+    private fun isDirectVideo(raw: String): Boolean {
+        if (raw.isBlank()) return false
+        val value = raw.lowercase().substringBefore('?')
+        if (value.endsWith(".m3u8") || value.endsWith(".mpd")) return false
+        return listOf(".mp4", ".m4v", ".mov", ".webm", ".3gp", ".ts").any { value.endsWith(it) }
+    }
+
+    private fun enqueueDownload(url: String, userAgent: String?, disposition: String?, mimeType: String?, episodeName: String?) {
         val uri = runCatching { Uri.parse(url) }.getOrNull()
         if (uri == null || uri.scheme !in listOf("http", "https") || uri.host.isNullOrBlank()) {
-            Toast.makeText(this, "Nguồn tải không hợp lệ.", Toast.LENGTH_LONG).show()
+            if (episodeName == null) Toast.makeText(this, "Nguồn tải không hợp lệ.", Toast.LENGTH_LONG).show()
             return
         }
-        val fileName = android.webkit.URLUtil.guessFileName(url, disposition, mimeType)
-            .replace(Regex("""[\\/:*?"<>|]"""), "_")
-            .take(120)
+        val guessed = android.webkit.URLUtil.guessFileName(url, disposition, mimeType)
+        val prefix = episodeName?.replace(Regex("""[\\/:*?"<>|]"""), "_")?.take(45)
+        val name = ((prefix?.plus("_") ?: "") + guessed).replace(Regex("""[\\/:*?"<>|]"""), "_").take(150)
         val request = DownloadManager.Request(uri).apply {
-            setTitle(fileName)
+            setTitle(name)
             setDescription("DICHVIDEO AI · tải từ Hongguo")
             setMimeType(mimeType ?: "application/octet-stream")
             setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             setAllowedOverMetered(true)
             setAllowedOverRoaming(false)
             addRequestHeader("User-Agent", userAgent ?: webView.settings.userAgentString)
-            val cookies = CookieManager.getInstance().getCookie(url)
-            if (!cookies.isNullOrBlank()) addRequestHeader("Cookie", cookies)
-            setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
+            CookieManager.getInstance().getCookie(url)?.takeIf { it.isNotBlank() }?.let { addRequestHeader("Cookie", it) }
+            setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name)
         }
         try {
             val id = (getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
-            pageStatus.text = "Android đã nhận tác vụ tải trực tiếp (mã $id)."
-            Toast.makeText(this, "Đã bắt đầu tải: $fileName", Toast.LENGTH_LONG).show()
+            if (episodeName == null) {
+                pageStatus.text = "Android đã nhận tác vụ tải trực tiếp (mã " + id + ")."
+                Toast.makeText(this, "Đã bắt đầu tải: " + name, Toast.LENGTH_LONG).show()
+            }
         } catch (e: Exception) {
-            pageStatus.text = "Không thể bắt đầu tải: ${e.message ?: "lỗi hệ thống"}"
+            pageStatus.text = "Không thể bắt đầu tải: " + (e.message ?: "lỗi hệ thống")
         }
     }
 
@@ -175,10 +316,7 @@ class HongguoBrowserActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        if (::webView.isInitialized) {
-            webView.stopLoading()
-            webView.destroy()
-        }
+        if (::webView.isInitialized) { webView.stopLoading(); webView.destroy() }
         super.onDestroy()
     }
 
