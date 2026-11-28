@@ -207,11 +207,11 @@ class HongguoBrowserActivity : AppCompatActivity() {
         pageStatus.text = "Đang đọc thông tin phim…"
         val js = """(function(){
           function meta(name){var e=document.querySelector('meta[property="'+name+'"],meta[name="'+name+'"]');return e?(e.content||''):'';}
-          function clean(v){return String(v||'').replace(/\\s+/g,' ').trim().slice(0,1200);}
+          function clean(v){return String(v||'').replace(/\s+/g,' ').trim().slice(0,1200);}
           var title=clean(meta('og:title')||document.querySelector('h1')?.innerText||document.title);
           var desc=clean(meta('og:description')||meta('description'));
           var headings=Array.from(document.querySelectorAll('h1,h2')).map(function(e){return clean(e.innerText)}).filter(Boolean).slice(0,5);
-          var count=(document.body.innerText.match(/(?:全|共)\\s*\\d+\\s*(?:集|话)/)||[])[0]||'';
+          var count=(document.body.innerText.match(/(?:全|共)\s*\\d+\s*(?:集|话)/)||[])[0]||'';
           return JSON.stringify({title:title,description:desc,headings:headings.join(' · '),episodeCount:count,url:location.href});
         })()"""
         webView.evaluateJavascript(js) { raw ->
@@ -244,10 +244,10 @@ class HongguoBrowserActivity : AppCompatActivity() {
                     if (isFinishing || generation != translationGeneration) return@runOnUiThread
                     val result = buildString {
                         append("TÊN PHIM: ").append(translatedTitle.ifBlank { title })
-                        if (translatedDescription.isNotBlank()) append("\\n\\nNỘI DUNG: ").append(translatedDescription)
-                        if (translatedHeadings.isNotBlank()) append("\\n\\nTHÔNG TIN KHÁC: ").append(translatedHeadings)
-                        if (episodeCount.isNotBlank()) append("\\n\\nSỐ TẬP TRÊN TRANG: ").append(translatedCount.ifBlank { episodeCount })
-                        append("\\n\\nTên gốc: ").append(title)
+                        if (translatedDescription.isNotBlank()) append("\n\nNỘI DUNG: ").append(translatedDescription)
+                        if (translatedHeadings.isNotBlank()) append("\n\nTHÔNG TIN KHÁC: ").append(translatedHeadings)
+                        if (episodeCount.isNotBlank()) append("\n\nSỐ TẬP TRÊN TRANG: ").append(translatedCount.ifBlank { episodeCount })
+                        append("\n\nTên gốc: ").append(title)
                     }
                     translationPanel.text = result
                     translationPanel.visibility = View.VISIBLE
