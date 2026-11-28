@@ -21,6 +21,7 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
             setForegroundAsync(foregroundInfo("Đang xử lý video…")).get()
             val output = when (action) {
                 ACTION_OCR_BATCH -> runBatchOcr(readUriStrings())
+                ACTION_OCR_TRANSLATE -> runOcrAndTranslate()
                 ACTION_SPLIT -> runSplit()
                 ACTION_MERGE -> runMerge(readUriStrings())
                 else -> return Result.failure()
@@ -72,6 +73,24 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
             .putInt("success_count", reports.size).putInt("failure_count", failures.size).build()
     }
 
+    private fun runOcrAndTranslate(): Data {
+        val uri = inputData.getString(KEY_URI)?.let(Uri::parse) ?: error("Chưa chọn video.")
+        setProgressAsync(Data.Builder().putInt("progress", 5).putString("message", "Đang quét chữ Trung Quốc…").build())
+        val scan = FrameTextScanner(applicationContext).scan(uri) { percent, message ->
+            setProgressAsync(Data.Builder().putInt("progress", (percent * 0.55).toInt())
+                .putString("message", message).build())
+        }
+        setProgressAsync(Data.Builder().putInt("progress", 60).putString("message", "Đang tải mô hình dịch Trung–Việt miễn phí…").build())
+        val translated = OnDeviceTextTranslator(applicationContext).translateReport(scan.reportFile) { percent, message ->
+            setProgressAsync(Data.Builder().putInt("progress", 60 + percent * 39 / 100)
+                .putString("message", message).build())
+        }
+        val message = "Đã quét ${scan.sampledFrames} khung hình, nhận diện ${scan.detections.size} vùng chữ và dịch ${translated} nội dung. Báo cáo: ${scan.reportFile.absolutePath}"
+        setProgressAsync(Data.Builder().putInt("progress", 100).putString("message", message).build())
+        return Data.Builder().putString("message", message).putString("report_path", scan.reportFile.absolutePath)
+            .putInt("translated_count", translated).build()
+    }
+
     private fun runSplit(): Data {
         val uri = inputData.getString(KEY_URI)?.let(Uri::parse) ?: error("Thiếu video nguồn.")
         val start = inputData.getLong(KEY_START_MS, -1L)
@@ -116,6 +135,7 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
         const val KEY_START_MS = "start_ms"
         const val KEY_END_MS = "end_ms"
         const val ACTION_OCR_BATCH = "ocr_batch"
+        const val ACTION_OCR_TRANSLATE = "ocr_translate"
         const val ACTION_SPLIT = "split"
         const val ACTION_MERGE = "merge"
         private const val CHANNEL = "dichvideo_media_jobs"
