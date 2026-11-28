@@ -257,7 +257,7 @@ class HongguoBrowserActivity : AppCompatActivity() {
           document.querySelectorAll('video source, source').forEach(function(s){add(s.src);});
           performance.getEntriesByType('resource').forEach(function(e){
             var u=e.name||'';
-            if(/\\.(mp4|m4v|mov|webm|m3u8|mpd|ts)(?:[?#]|$)|\\b(video|media|stream)\\b/i.test(u)) add(u);
+            if(/\.(mp4|m4v|mov|webm|m3u8|mpd|ts)(?:[?#]|$)|\b(video|media|stream)\b/i.test(u)) add(u);
           });
           document.querySelectorAll('[src],[data-src],[data-url],[data-play],[data-video]').forEach(function(e){
             ['src','data-src','data-url','data-play','data-video'].forEach(function(k){add(e.getAttribute(k));});
