@@ -53,22 +53,32 @@ class TimedSubtitleVideoExporter(private val context: Context) {
         val latch = CountDownLatch(1)
         val failure = AtomicReference<Throwable?>(null)
         progress(8, "Đang chuẩn bị bộ dựng video và phụ đề theo thời gian…")
-        val transformer = Transformer.Builder(context)
-            .addListener(object : Transformer.Listener {
-                override fun onCompleted(composition: androidx.media3.transformer.Composition, exportResult: ExportResult) {
-                    latch.countDown()
-                }
-                override fun onError(composition: androidx.media3.transformer.Composition,
-                    exportResult: ExportResult, exportException: ExportException) {
-                    failure.set(exportException)
-                    latch.countDown()
-                }
-            }).build()
+        val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+        val transformerRef = AtomicReference<Transformer?>(null)
         try {
             progress(15, "Đang dựng hình và ghi phụ đề vào video…")
-            transformer.start(edited, output.absolutePath)
+            mainHandler.post {
+                try {
+                    val transformer = Transformer.Builder(context)
+                        .addListener(object : Transformer.Listener {
+                            override fun onCompleted(composition: androidx.media3.transformer.Composition, exportResult: ExportResult) {
+                                latch.countDown()
+                            }
+                            override fun onError(composition: androidx.media3.transformer.Composition,
+                                exportResult: ExportResult, exportException: ExportException) {
+                                failure.set(exportException)
+                                latch.countDown()
+                            }
+                        }).build()
+                    transformerRef.set(transformer)
+                    transformer.start(edited, output.absolutePath)
+                } catch (e: Exception) {
+                    failure.set(e)
+                    latch.countDown()
+                }
+            }
             if (!latch.await(2, TimeUnit.HOURS)) {
-                transformer.cancel()
+                mainHandler.post { transformerRef.get()?.cancel() }
                 error("Xuất video quá thời gian cho phép.")
             }
             failure.get()?.let { throw IllegalStateException("Media3 không xuất được video: ${it.message}", it) }
@@ -80,8 +90,14 @@ class TimedSubtitleVideoExporter(private val context: Context) {
             output.delete()
             throw e
         } finally {
-            transformer.removeAllListeners()
-            overlay.release()
+            val cleanup = CountDownLatch(1)
+            mainHandler.post {
+                try { transformerRef.get()?.removeAllListeners() } finally {
+                    overlay.release()
+                    cleanup.countDown()
+                }
+            }
+            cleanup.await(10, TimeUnit.SECONDS)
         }
     }
 
