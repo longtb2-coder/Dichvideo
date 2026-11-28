@@ -521,7 +521,7 @@ class TextRemovalReviewActivity : Activity() {
 
     private fun label(text: String) = TextView(this).apply { this.text = text; textSize = 12f; setTextColor(0xFFB6C7D8.toInt()); setPadding(0, dp(8), 0, dp(3)) }
     private fun field(hintText: String) = EditText(this).apply {
-        hint = hintText; singleLine = true; textSize = 14f; setTextColor(Color.WHITE); setHintTextColor(0xFF8295A8.toInt())
+        hint = hintText; setSingleLine(true); textSize = 14f; setTextColor(Color.WHITE); setHintTextColor(0xFF8295A8.toInt())
         inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
         setPadding(dp(10), dp(8), dp(10), dp(8))
         setBackgroundColor(0xFF243447.toInt())
