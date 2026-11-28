@@ -22,7 +22,7 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
             when (action) {
                 ACTION_OCR_BATCH -> runBatchOcr(readUriStrings())
                 ACTION_SPLIT -> runSplit()
-                ACTION_MERGE -> runMerge(inputData.getStringArray(KEY_URIS)?.toList() ?: emptyList())
+                ACTION_MERGE -> runMerge(readUriStrings())
                 else -> return Result.failure()
             }
             Result.success(Data.Builder().putString("message", "Tác vụ nền đã hoàn tất.").build())
