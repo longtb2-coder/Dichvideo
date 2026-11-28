@@ -330,10 +330,9 @@ class HongguoBrowserActivity : AppCompatActivity() {
           });
           if(data){
             var detail=data.seriesDetail, sid=String(detail.series_id||data.series_id||'');
-            var vids=detail.vid_list.map(String), rawCount=detail.accessible_episode_cnt, count=/^\d+$/.test(String(rawCount))?Number(rawCount):null;
+            var vids=detail.vid_list.map(String);
             if(/^\d{1,30}$/.test(sid)&&vids.length&&vids.every(function(v){return /^\d{1,30}$/.test(v); })){
               return JSON.stringify({kind:'series',title:String(detail.series_name||document.title||'Phim'),seriesId:sid,
-                accessibleCount:count!==null&&Number.isFinite(count)&&count>=0?Math.min(count,vids.length):null,
                 episodes:vids.map(function(v,i){return {title:'Tập '+(i+1),vid:v,url:'https://hongguoduanju.com/player/'+sid+'/'+v};})});
             }
           }
@@ -353,8 +352,6 @@ class HongguoBrowserActivity : AppCompatActivity() {
             }.getOrNull()
             val array = result?.optJSONArray("episodes")
             val sid = result?.optString("seriesId")?.takeIf { it.isNotBlank() && it != "null" }
-            val accessibleCount = if (result?.has("accessibleCount") == true && !result.isNull("accessibleCount"))
-                result.optInt("accessibleCount").coerceAtLeast(0) else null
             episodes.clear()
             selected.clear()
             if (array != null) for (i in 0 until array.length()) {
@@ -362,19 +359,20 @@ class HongguoBrowserActivity : AppCompatActivity() {
                 val title = item.optString("title")
                 val url = item.optString("url")
                 val vid = item.optString("vid").takeIf { it.isNotBlank() && it != "null" }
-                val available = if (accessibleCount != null && vid != null) i < accessibleCount else null
+                // Hongguo's accessible_episode_cnt is not a reliable per-device entitlement
+                // signal: desktop and mobile layouts can expose different values.
+                // Keep episodes selectable and verify access by opening the actual player.
                 if (title.isNotBlank() && url.startsWith("http"))
-                    episodes.add(Episode(title, url, sid, vid, available))
+                    episodes.add(Episode(title, url, sid, vid, null))
             }
             if (episodes.isEmpty()) {
                 pageStatus.text = "Không tìm thấy dữ liệu tập phim trên trang. Hãy mở đúng trang chi tiết/phát phim rồi thử lại."
                 episodePanel.visibility = View.GONE
             } else {
-                episodes.indices.filter { episodes[it].available != false }.forEach { selected.add(it) }
+                selected.addAll(episodes.indices)
                 renderEpisodes()
                 episodePanel.visibility = View.VISIBLE
-                val locked = episodes.count { it.available == false }
-                pageStatus.text = "Đã lấy " + episodes.size + " tập từ dữ liệu trang phim; " + locked + " tập chưa được trang mở phát."
+                pageStatus.text = "Đã lấy " + episodes.size + " tập. Quyền xem sẽ được kiểm tra khi mở từng tập."
             }
         }
     }
@@ -383,7 +381,7 @@ class HongguoBrowserActivity : AppCompatActivity() {
         episodeList.removeAllViews()
         episodes.forEachIndexed { index, episode ->
             episodeList.addView(CheckBox(this).apply {
-                text = episode.title + if (episode.available == false) " · Chưa mở" else ""
+                text = episode.title + if (episode.available == false) " · Bị trang từ chối" else " · Chưa xác minh"
                 textSize = 13f
                 setTextColor(if (episode.available == false) 0xFF81909E.toInt() else 0xFFEAF2F8.toInt())
                 isEnabled = episode.available != false
