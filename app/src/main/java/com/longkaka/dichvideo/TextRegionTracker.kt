@@ -77,8 +77,15 @@ object TextRegionTracker {
         }
 
         return tracks.map { track ->
-            val normalizedTexts = track.samples.map { normalizeText(it.text) }.filter { it.isNotBlank() }
-            val representative = normalizedTexts.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
+            val representative = track.samples
+                .filter { normalizeText(it.text).isNotBlank() }
+                .groupBy { normalizeText(it.text) }
+                .maxByOrNull { it.value.size }
+                ?.value
+                ?.groupingBy { it.text }
+                ?.eachCount()
+                ?.maxByOrNull { it.value }
+                ?.key
                 ?: track.first.text
             Track(
                 id = track.id,
