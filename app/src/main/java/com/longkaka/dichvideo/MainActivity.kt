@@ -514,7 +514,7 @@ class MainActivity : AppCompatActivity() {
                 if (index >= 0) displayName = cursor.getString(index) ?: displayName
             }
         } catch (_: Exception) { } finally { cursor?.close() }
-        selectedVideo.text = "Video đã chọn: $displayName"
+        if (::selectedVideo.isInitialized) selectedVideo.text = "Video đã chọn: $displayName"
     }
 
     private fun checkUpdate(silent: Boolean) {
