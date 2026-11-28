@@ -138,7 +138,7 @@ class VideoClipProcessor(private val context: Context) {
             muxer.start()
             var offsetUs = 0L
             val buffer = ByteBuffer.allocate(4 * 1024 * 1024)
-            val info = MediaMuxer.BufferInfo()
+            val info = MediaCodec.BufferInfo()
             extractors.forEachIndexed { fileIndex, ex ->
                 val sourceTrackIndices = (0 until ex.trackCount).filter { idx ->
                     val mime = ex.getTrackFormat(idx).getString(MediaFormat.KEY_MIME) ?: ""
