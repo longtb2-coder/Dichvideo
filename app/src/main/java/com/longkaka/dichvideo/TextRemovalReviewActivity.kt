@@ -358,8 +358,10 @@ class TextRemovalReviewActivity : Activity() {
                 )
             )
         }
+        val safeStartMs = startMs.coerceAtLeast(0L)
+        val safeEndMs = maxOf(endMs, safeStartMs + 1L)
         val keyframes = JSONArray()
-        ReviewedBoxTimeline.build(observations, startMs, endMs, fallback).forEach { keyframe ->
+        ReviewedBoxTimeline.build(observations, safeStartMs, safeEndMs, fallback).forEach { keyframe ->
             keyframes.put(JSONObject()
                 .put("timeMs", keyframe.timeMs)
                 .put("left", keyframe.box.left)
