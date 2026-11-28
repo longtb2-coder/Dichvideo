@@ -109,7 +109,7 @@ class HongguoBrowserActivity : AppCompatActivity() {
                     return if (target.scheme == "http" || target.scheme == "https") false else true
                 }
                 override fun onPageFinished(view: WebView?, url: String?) {
-                    if (batchActive) inspectEpisodeMedia()
+                    if (batchActive) webView.postDelayed({ if (batchActive) inspectEpisodeMedia() }, 1800)
                     else if (url != null) address.setText(url)
                 }
             }
