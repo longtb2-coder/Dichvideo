@@ -20,7 +20,7 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
         return try {
             setForegroundAsync(foregroundInfo("Đang xử lý video…")).get()
             when (action) {
-                ACTION_OCR_BATCH -> runBatchOcr(inputData.getStringArray(KEY_URIS)?.toList() ?: emptyList())
+                ACTION_OCR_BATCH -> runBatchOcr(readUriStrings())
                 ACTION_SPLIT -> runSplit()
                 ACTION_MERGE -> runMerge(inputData.getStringArray(KEY_URIS)?.toList() ?: emptyList())
                 else -> return Result.failure()
@@ -29,6 +29,12 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
         } catch (e: Exception) {
             Result.failure(Data.Builder().putString("error", e.message ?: "Tác vụ nền thất bại").build())
         }
+    }
+
+    private fun readUriStrings(): List<String> {
+        val manifestId = inputData.getString(KEY_MANIFEST_ID)
+        return if (!manifestId.isNullOrBlank()) MediaJobManifestStore.read(applicationContext, manifestId)
+        else inputData.getStringArray(KEY_URIS)?.toList() ?: emptyList()
     }
 
     private fun runBatchOcr(uriStrings: List<String>) {
@@ -82,6 +88,7 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
     companion object {
         const val KEY_ACTION = "job_action"
         const val KEY_URIS = "job_uris"
+        const val KEY_MANIFEST_ID = "job_manifest_id"
         const val KEY_URI = "job_uri"
         const val KEY_START_MS = "start_ms"
         const val KEY_END_MS = "end_ms"
