@@ -89,3 +89,38 @@ Important caution: the EraseDub documentation identifies different inpainting op
   - https://vrew.ai/en/feature/ai-subtitle-translation/
 - EraseDub repository and provider notes:
   - https://github.com/sting11k/erasedub
+
+
+## Additional hard-subtitle removal research (2026-11-28)
+
+### YaoFANGUK/video-subtitle-remover (VSR)
+Repository: https://github.com/YaoFANGUK/video-subtitle-remover
+
+The upstream repository describes local hard-subtitle removal using OCR/detection, mask processing, and selectable inpainting paths (STTN, LaMa, ProPainter and an OpenCV option). The repository's source license is Apache-2.0. This is a useful **pipeline and mask-processing reference**, not a ready-made Android library: it is Python-based and its GPU builds/models have substantial runtime requirements.
+
+Key patterns to adapt:
+- Keep OCR/detection, mask creation, and inpainting as separate modules.
+- Offer different backend profiles rather than one hardcoded blur method.
+- Use a short preview and inspect the result before full-length processing.
+- Preserve source resolution and original audio when muxing output.
+- Keep explicit processing region and mask controls; automatic full-frame text removal can harm unrelated scene text.
+
+Official references:
+- https://github.com/YaoFANGUK/video-subtitle-remover
+- https://github.com/YaoFANGUK/video-subtitle-remover/blob/main/LICENSE
+
+### ProPainter license decision
+Official repository: https://github.com/sczhou/ProPainter
+
+The official README and LICENSE state that the code and model are available strictly for non-commercial use under NTU S-Lab License 1.0. Therefore, DICHVIDEO AI will **not** bundle upstream ProPainter code or weights as its default backend. Any use would require a clear non-commercial basis or written permission. A project wrapper's permissive license does not override the upstream model license.
+
+### Restoration strategy selected for DICHVIDEO AI
+1. First attempt temporal background exposure from neighboring frames when the scene and motion alignment are reliable.
+2. Build a glyph-level mask inside each OCR text box; do not treat the whole OCR rectangle as a removal mask.
+3. Use a replaceable inpainting backend only where temporal evidence is insufficient.
+4. Evaluate compatible LaMa/ONNX or alternative video-inpainting candidates after checking exact weight licenses, Android support, RAM, and inference speed.
+5. Keep the repair preview, residual OCR check, and outside-mask pixel preservation as release gates.
+
+Sources:
+- VSR project and Apache-2.0 license: https://github.com/YaoFANGUK/video-subtitle-remover
+- ProPainter official license: https://github.com/sczhou/ProPainter/blob/main/LICENSE
