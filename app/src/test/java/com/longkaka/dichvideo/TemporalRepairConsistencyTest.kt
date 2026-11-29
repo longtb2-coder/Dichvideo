@@ -41,4 +41,38 @@ class TemporalRepairConsistencyTest {
         assertEquals(0, result.blendedPixels)
         assertTrue(result.pixels.contentEquals(current))
     }
+
+    @Test
+    fun detectsColorSceneCutEvenWhenLuminanceIsSimilar() {
+        val redScene = IntArray(64) { 0xFFB02020.toInt() }
+        val blueScene = IntArray(64) { 0xFF2020B0.toInt() }
+        val current = IntArray(64) { 0xFF808080.toInt() }
+        val repairedBefore = IntArray(64) { 0xFF606060.toInt() }
+        val mask = BooleanArray(64) { true }
+
+        val result = TemporalRepairConsistency.stabilize(
+            8, 8, blueScene, current, mask, redScene, repairedBefore, mask
+        )
+
+        assertTrue(result.sceneCut)
+        assertEquals(0, result.blendedPixels)
+        assertTrue(result.pixels.contentEquals(current))
+    }
+
+    @Test
+    fun rejectsTemporalBlendWhenTheBackgroundMovesAtThatPixel() {
+        val previousSource = IntArray(16) { 0xFF303030.toInt() }
+        val currentSource = IntArray(16) { 0xFF505050.toInt() }
+        val current = IntArray(16) { 0xFF909090.toInt() }
+        val previous = IntArray(16) { 0xFF707070.toInt() }
+        val mask = BooleanArray(16) { true }
+
+        val result = TemporalRepairConsistency.stabilize(
+            4, 4, currentSource, current, mask, previousSource, previous, mask
+        )
+
+        assertEquals(0, result.blendedPixels)
+        assertTrue(result.pixels.contentEquals(current))
+    }
+
 }
