@@ -1,0 +1,91 @@
+name: VieNeu Turbo - Biên dịch thư viện Android
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ feature/vieneu-turbo-android ]
+    paths:
+      - ".github/workflows/vieneu-android-native.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-arm64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Cài Android NDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "ndk;27.2.12479018"
+
+      - name: Cài công cụ biên dịch
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build clang lld pkg-config
+          rustup target add aarch64-linux-android
+          cargo install cargo-ndk --locked
+
+      - name: Lấy audio.cpp (đã khóa phiên bản)
+        uses: actions/checkout@v4
+        with:
+          repository: 0xShug0/audio.cpp
+          ref: 853657577f91bbee946dce8b5111be0ddd8cbe66
+          path: native/audio.cpp
+          submodules: recursive
+          fetch-depth: 1
+
+      - name: Lấy SEA-G2P (đã khóa phiên bản)
+        uses: actions/checkout@v4
+        with:
+          repository: pnnbao97/sea-g2p
+          ref: b98ca19a1365662d70b06bf4e85dd97256629f65
+          path: native/sea-g2p
+          fetch-depth: 1
+
+      - name: Biên dịch SEA-G2P cho Android arm64
+        working-directory: native/sea-g2p
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_NDK_HOME }}
+        run: |
+          cargo ndk -t arm64-v8a -p 26 -o ../out build --release --no-default-features --features capi
+          test -s ../out/arm64-v8a/libsea_g2p_rs.so
+          install -Dm644 include/sea_g2p.h ../out/include/sea_g2p.h
+          install -Dm644 python/sea_g2p/sea_g2p.bin ../out/share/sea_g2p.bin
+
+      - name: Biên dịch audio.cpp C API cho Android arm64
+        run: |
+          cmake -S native/audio.cpp -B native/audio.cpp/build/android-arm64 -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=26 \
+            -DANDROID_STL=c++_shared \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DAUDIOCPP_BUILD_C_API=ON \
+            -DAUDIOCPP_DEPLOYMENT_BUILD=ON \
+            -DAUDIOCPP_MODEL_SET=custom \
+            -DAUDIOCPP_MODELS=vieneu_v3_turbo \
+            -DENGINE_ENABLE_OPENMP=OFF \
+            -DENGINE_ENABLE_NATIVE_CPU=OFF \
+            -DENGINE_ENABLE_LLAMAFILE=OFF \
+            -DENGINE_BUILD_EXAMPLES=OFF \
+            -DENGINE_BUILD_TESTS=OFF
+          cmake --build native/audio.cpp/build/android-arm64 --target audiocpp --parallel 2
+          install -Dm644 native/audio.cpp/build/android-arm64/bin/libaudiocpp.so native/out/arm64-v8a/libaudiocpp.so
+          install -Dm644 "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" native/out/arm64-v8a/libc++_shared.so
+
+      - name: Kiểm tra thư viện đầu ra
+        run: |
+          file native/out/arm64-v8a/*.so
+          readelf -h native/out/arm64-v8a/libaudiocpp.so | grep -E "Class:|Machine:"
+          readelf -h native/out/arm64-v8a/libsea_g2p_rs.so | grep -E "Class:|Machine:"
+          test -s native/out/share/sea_g2p.bin
+
+      - name: Đóng gói thư viện Android
+        uses: actions/upload-artifact@v4
+        with:
+          name: vieneu-turbo-android-arm64
+          path: native/out/
+          if-no-files-found: error
+          retention-days: 14
