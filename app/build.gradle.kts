@@ -15,15 +15,10 @@ android {
         targetSdk = 35
         versionCode = 12
         versionName = "1.1.10"
+        ndk { abiFilters += "arm64-v8a" }
     }
 
     buildFeatures { buildConfig = true }
-
-    ndk { abiFilters += "arm64-v8a" }
-
-    externalNativeBuild {
-        cmake { path = file("src/main/cpp/CMakeLists.txt") }
-    }
 
     signingConfigs {
         create("release") {
@@ -46,6 +41,9 @@ android {
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
+    externalNativeBuild {
+        cmake { path = file("src/main/cpp/CMakeLists.txt") }
+    }
     externalNativeBuild {
         cmake { path = file("src/main/cpp/CMakeLists.txt") }
     }
