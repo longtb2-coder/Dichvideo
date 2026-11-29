@@ -6,10 +6,10 @@ import kotlin.math.abs
  * Conservative temporal consistency for repaired frames.
  *
  * It never propagates a mask to a new location. Previous repaired pixels are
- * blended only when the previous/current masks overlap at the same pixel,
- * source pixels are locally similar, and a global luminance histogram says
- * the scene has not cut. Moving backgrounds therefore keep the current-frame
- * LaMa result instead of inheriting a stale patch.
+ * blended only where the current and previous masks overlap after a small,
+ * conservative block-motion estimate, source pixels are locally similar, and
+ * global luminance/color histograms say the scene has not cut. Uncertain motion
+ * falls back to the current-frame LaMa result instead of carrying stale pixels.
  */
 object TemporalRepairConsistency {
     data class Result(
