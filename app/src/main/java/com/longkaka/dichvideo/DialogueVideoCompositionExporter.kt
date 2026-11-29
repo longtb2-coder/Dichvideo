@@ -88,7 +88,6 @@ class DialogueVideoCompositionExporter(private val context: Context) {
         }
 
         val voiceSequence = EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_AUDIO))
-            .experimentalSetForceAudioTrack(true)
         var cursorMs = 0L
         voiceItems.forEachIndexed { index, item ->
             if (item.startMs < cursorMs) {
