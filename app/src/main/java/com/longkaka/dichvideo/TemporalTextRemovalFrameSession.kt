@@ -103,11 +103,13 @@ class TemporalTextRemovalFrameSession(private val engine: LaMaInpaintingEngine) 
         )
     }
 
-    override fun close() {
+    fun resetTemporalHistory() {
         previousSource = null
         previousRepaired = null
         previousMask = null
         previousWidth = 0
         previousHeight = 0
     }
+
+    override fun close() = resetTemporalHistory()
 }
