@@ -15,7 +15,9 @@ class TemporalTextRemovalFrameSession(private val engine: LaMaInpaintingEngine) 
         val maskCoverage: Float,
         val repairedPixels: Int,
         val temporallyBlendedPixels: Int,
-        val sceneCut: Boolean
+        val sceneCut: Boolean,
+        val activeTrackIds: List<Int> = emptyList(),
+        val interpolatedTracks: Int = 0
     )
 
     private var previousSource: IntArray? = null
@@ -23,6 +25,21 @@ class TemporalTextRemovalFrameSession(private val engine: LaMaInpaintingEngine) 
     private var previousMask: BooleanArray? = null
     private var previousWidth = 0
     private var previousHeight = 0
+
+    fun processAt(
+        frame: Bitmap,
+        timeMs: Long,
+        tracks: List<TextRegionTracker.Track>
+    ): FrameResult {
+        val timeline = TextRemovalTimeline.at(tracks, timeMs, frame.width, frame.height)
+        require(timeline.boxes.isNotEmpty()) {
+            "Không có nét chữ OCR đáng tin cậy tại mốc ${timeMs} ms; bỏ qua khung hình thay vì xóa nhầm."
+        }
+        return process(frame, timeline.boxes).copy(
+            activeTrackIds = timeline.activeTrackIds,
+            interpolatedTracks = timeline.interpolatedTracks
+        )
+    }
 
     fun process(frame: Bitmap, glyphBoxes: List<TextGlyphBox>): FrameResult {
         require(!frame.isRecycled) { "Khung hình đầu vào đã được giải phóng." }
