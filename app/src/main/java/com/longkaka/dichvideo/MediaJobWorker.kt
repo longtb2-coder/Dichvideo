@@ -288,6 +288,7 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
             ?: error("Chưa có danh sách WAV VieNeu theo từng câu.")
         val musicUri = inputData.getString(KEY_MUSIC_URI)?.takeIf { it.isNotBlank() }?.let(Uri::parse)
         val settings = VoiceSubtitleSettingsStore.load(applicationContext)
+        val textAssets = prepareTextRemoval(uri, 2, 24)
         val result = DialogueVideoCompositionExporter(applicationContext).export(
             sourceUri = uri,
             timelineFile = File(timelinePath),
@@ -296,12 +297,15 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
             originalAudioPercent = settings.originalAudioPercent,
             voicePercent = settings.vietnameseVoicePercent,
             musicPercent = settings.backgroundMusicPercent,
-            musicUri = musicUri
+            musicUri = musicUri,
+            textRemovalTracks = textAssets.first,
+            lamaModelFile = textAssets.second
         ) { percent, message ->
-            setProgressAsync(Data.Builder().putInt("progress", percent).putString("message", message).build())
-            setForegroundAsync(foregroundInfo("$percent% • $message"))
+            val overall = 24 + percent * 71 / 100
+            setProgressAsync(Data.Builder().putInt("progress", overall).putString("message", message).build())
+            setForegroundAsync(foregroundInfo("$overall% • $message"))
         }
-        val message = "Đã xuất video hoàn chỉnh: hình ảnh + phụ đề + ${result.voiceCount} câu giọng VieNeu" +
+        val message = "Đã xuất video hoàn chỉnh: xóa chữ Trung + phụ đề + ${result.voiceCount} câu giọng VieNeu" +
             (if (result.hasAudio) " + âm thanh phối trộn" else "") + " • ${result.durationMs} ms."
         return Data.Builder().putString("job_action", ACTION_EXPORT_FULL_DIALOGUE)
             .putString("message", message)
@@ -318,14 +322,66 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
         val mode = runCatching {
             SubtitleMode.valueOf(inputData.getString(KEY_SUBTITLE_MODE) ?: SubtitleMode.SMART_HYBRID.name)
         }.getOrDefault(SubtitleMode.SMART_HYBRID)
-        val result = TimedSubtitleVideoExporter(applicationContext).export(uri, File(timelinePath), mode) { percent, message ->
-            setProgressAsync(Data.Builder().putInt("progress", percent).putString("message", message).build())
+        val textAssets = prepareTextRemoval(uri, 2, 24)
+        val result = TimedSubtitleVideoExporter(applicationContext).export(
+            uri, File(timelinePath), mode,
+            textRemovalTracks = textAssets.first,
+            lamaModelFile = textAssets.second
+        ) { percent, message ->
+            val overall = 24 + percent * 71 / 100
+            setProgressAsync(Data.Builder().putInt("progress", overall).putString("message", message).build())
+            setForegroundAsync(foregroundInfo("$overall% • $message"))
         }
         return Data.Builder().putString("job_action", ACTION_EXPORT_SUBTITLES)
-            .putString("message", "Đã xuất video phụ đề: ${result.file.absolutePath}")
+            .putString("message", "Đã xuất video xóa chữ Trung và phụ đề: ${result.file.absolutePath}")
             .putString("output_path", result.file.absolutePath)
             .putLong("output_duration_ms", result.durationMs)
             .putBoolean("output_has_audio", result.hasAudio).build()
+    }
+
+    /**
+     * Reuses a scan only when it belongs to this exact source video. Otherwise it
+     * performs OCR again, then downloads/verifies the local LaMa model.
+     */
+    private fun prepareTextRemoval(
+        sourceUri: Uri,
+        progressStart: Int,
+        progressEnd: Int
+    ): Pair<List<TextRegionTracker.Track>, File> {
+        val prefs = applicationContext.getSharedPreferences("dichvideo", Context.MODE_PRIVATE)
+        val savedPath = prefs.getString("latest_ocr_report_path", null)
+        val savedUri = prefs.getString("latest_ocr_source_uri", null)
+        var tracks = if (savedUri == sourceUri.toString() && !savedPath.isNullOrBlank() &&
+            File(savedPath).isFile) {
+            runCatching { TextRemovalReportCodec.read(File(savedPath)) }.getOrDefault(emptyList())
+        } else emptyList()
+
+        if (!TextRemovalReportCodec.hasGlyphData(tracks)) {
+            setProgressAsync(Data.Builder().putInt("progress", progressStart)
+                .putString("message", "Đang quét chữ Trung Quốc để chuẩn bị xóa…").build())
+            val scan = FrameTextScanner(applicationContext).scan(sourceUri) { percent, message ->
+                val overall = progressStart + percent * (progressEnd - progressStart) / 200
+                setProgressAsync(Data.Builder().putInt("progress", overall).putString("message", message).build())
+                setForegroundAsync(foregroundInfo("$overall% • $message"))
+            }
+            tracks = scan.tracks
+            prefs.edit()
+                .putString("latest_ocr_report_path", scan.reportFile.absolutePath)
+                .putString("latest_ocr_source_uri", sourceUri.toString())
+                .apply()
+        }
+        require(TextRemovalReportCodec.hasGlyphData(tracks)) {
+            "OCR không tách được nét chữ Trung Quốc thành các phần tử ký tự. Không thể xóa an toàn; video chưa được xuất."
+        }
+
+        val modelFile = LaMaModelStore(applicationContext).ensureModel { percent, message ->
+            if (isStopped) throw InterruptedException("Đã dừng tải mô hình xóa chữ.")
+            val overall = progressStart + (progressEnd - progressStart) / 2 +
+                percent * (progressEnd - progressStart) / 200
+            setProgressAsync(Data.Builder().putInt("progress", overall).putString("message", message).build())
+            setForegroundAsync(foregroundInfo("$overall% • $message"))
+        }
+        return tracks to modelFile
     }
 
     private fun runSplit(): Data {
