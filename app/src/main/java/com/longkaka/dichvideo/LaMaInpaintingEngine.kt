@@ -23,7 +23,7 @@ class LaMaInpaintingEngine(modelFile: File, threads: Int = 4) : AutoCloseable {
     private val session: OrtSession
 
     init {
-        require(modelFile.isFile && modelFile.length() == LaMaModelStore.MODEL_BYTES) {
+        require(LaMaModelStore.isValidModel(modelFile)) {
             "Thiếu mô hình LaMa hợp lệ. Hãy tải và xác minh mô hình trước."
         }
         val options = OrtSession.SessionOptions()
@@ -77,7 +77,8 @@ class LaMaInpaintingEngine(modelFile: File, threads: Int = 4) : AutoCloseable {
         val bottom = min(imageHeight, maxY + margin + 1)
         val cropWidth = roundUp8(right - left)
         val cropHeight = roundUp8(bottom - top)
-        require(cropWidth <= MAX_MODEL_SIDE && cropHeight <= MAX_MODEL_SIDE) {
+        require(cropWidth <= MAX_MODEL_SIDE && cropHeight <= MAX_MODEL_SIDE &&
+            cropWidth.toLong() * cropHeight.toLong() <= MAX_MODEL_PIXELS) {
             "Vùng chữ quá lớn để xử lý an toàn trong một lượt LaMa."
         }
 
@@ -165,5 +166,6 @@ class LaMaInpaintingEngine(modelFile: File, threads: Int = 4) : AutoCloseable {
     companion object {
         private const val MASK_THRESHOLD = 128
         private const val MAX_MODEL_SIDE = 4096
+        private const val MAX_MODEL_PIXELS = 1_500_000L
     }
 }
