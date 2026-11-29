@@ -154,3 +154,14 @@ Limitations:
 Official sources:
 - sherpa-onnx SenseVoice pretrained models and documented Chinese output with timestamps: https://k2-fsa.github.io/sherpa/onnx/sense-voice/pretrained.html
 - sherpa-onnx Android and Kotlin/Java platform support: https://github.com/k2-fsa/sherpa-onnx
+
+### Android API feasibility check
+
+A source-level check of the upstream Kotlin API confirms that OfflineRecognizerResult exposes text, tokens, and timestamps as FloatArray; the SenseVoice model configuration accepts model path and token path. The upstream Android sample currently maps the SenseVoice INT8 model package sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2025-09-09 to its sample model selector. This makes a native Kotlin integration technically plausible without writing a JNI wrapper ourselves.
+
+Important implementation detail: timestamps are token/character timing values, not ready-made Vietnamese subtitle cues. The app must retain the original token sequence, map each timestamp to a stable segment range, and only then group characters into phrase-level dialogue cues. We must pin a released sherpa-onnx version and verify that its Kotlin API matches before adding the dependency; do not code against an unpinned moving master branch.
+
+Upstream implementation references:
+- Kotlin offline recognizer result/configuration: https://github.com/k2-fsa/sherpa-onnx/blob/master/sherpa-onnx/kotlin-api/OfflineRecognizer.kt
+- Android SenseVoice model selection example: https://github.com/k2-fsa/sherpa-onnx/blob/master/android/SherpaOnnxSimulateStreamingAsr/app/src/main/java/com/k2fsa/sherpa/onnx/simulate/streaming/asr/screens/Home.kt
+- Gradle dependency approaches and platform packaging notes: https://github.com/k2-fsa/sherpa-onnx/tree/master/java-api-examples/gradle-examples
