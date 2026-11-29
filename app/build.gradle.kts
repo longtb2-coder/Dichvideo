@@ -51,9 +51,9 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     // Media3 Transformer: actual MP4 rendering and timed overlays.
-    implementation("androidx.media3:media3-transformer:1.6.1")
-    implementation("androidx.media3:media3-effect:1.6.1")
-    implementation("androidx.media3:media3-common:1.6.1")
+    implementation("androidx.media3:media3-transformer:1.9.0")
+    implementation("androidx.media3:media3-effect:1.9.0")
+    implementation("androidx.media3:media3-common:1.9.0")
     implementation("com.google.android.material:material:1.12.0")
     // Offline Chinese speech recognition (SenseVoice) via sherpa-onnx Android JNI.
     implementation("com.github.k2-fsa.sherpa-onnx:sherpa-onnx:v1.13.5")
