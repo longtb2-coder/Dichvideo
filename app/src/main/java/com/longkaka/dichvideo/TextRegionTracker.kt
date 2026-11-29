@@ -40,7 +40,8 @@ object TextRegionTracker {
         val firstSeenMs: Long,
         val lastSeenMs: Long,
         val text: String,
-        val samples: List<Sample>
+        val samples: List<Sample>,
+        val maskStrokes: List<ManualGlyphMaskRasterizer.Stroke> = emptyList()
     )
 
     private data class MutableTrack(
