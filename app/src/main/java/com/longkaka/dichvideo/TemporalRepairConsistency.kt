@@ -27,7 +27,7 @@ object TemporalRepairConsistency {
         previousSource: IntArray?,
         previousRepaired: IntArray?,
         previousMask: BooleanArray?,
-        maxLocalChannelDifference: Int = 18,
+        maxLocalChannelDifference: Int = 12,
         previousWeight: Float = 0.25f
     ): Result {
         require(width > 0 && height > 0)
@@ -39,7 +39,8 @@ object TemporalRepairConsistency {
             return Result(currentRepaired.copyOf(), false, 0)
         }
 
-        val sceneCut = histogramDistance(currentSource, previousSource) > SCENE_CUT_THRESHOLD
+        val sceneCut = histogramDistance(currentSource, previousSource) > SCENE_CUT_THRESHOLD ||
+            colorHistogramDistance(currentSource, previousSource) > COLOR_SCENE_CUT_THRESHOLD
         if (sceneCut) return Result(currentRepaired.copyOf(), true, 0)
 
         val output = currentRepaired.copyOf()
@@ -73,6 +74,40 @@ object TemporalRepairConsistency {
         return difference.toDouble() / (2.0 * samples.toDouble())
     }
 
+
+    /**
+     * Luminance-only histograms miss hard cuts between strongly different hues
+     * with similar brightness (for example, a red scene followed by a blue one).
+     * Compare coarse per-channel histograms as a second independent cut signal.
+     */
+    private fun colorHistogramDistance(a: IntArray, b: IntArray): Double {
+        val histA = Array(3) { IntArray(HISTOGRAM_BINS) }
+        val histB = Array(3) { IntArray(HISTOGRAM_BINS) }
+        val stride = maxOf(1, a.size / HISTOGRAM_SAMPLES)
+        var samples = 0
+        var index = 0
+        while (index < a.size) {
+            val ca = a[index]
+            val cb = b[index]
+            val av = intArrayOf(ca ushr 16 and 0xFF, ca ushr 8 and 0xFF, ca and 0xFF)
+            val bv = intArrayOf(cb ushr 16 and 0xFF, cb ushr 8 and 0xFF, cb and 0xFF)
+            for (channel in 0..2) {
+                histA[channel][av[channel] * HISTOGRAM_BINS / 256]++
+                histB[channel][bv[channel] * HISTOGRAM_BINS / 256]++
+            }
+            samples++
+            index += stride
+        }
+        if (samples == 0) return 0.0
+        var difference = 0
+        for (channel in 0..2) {
+            for (bin in 0 until HISTOGRAM_BINS) {
+                difference += abs(histA[channel][bin] - histB[channel][bin])
+            }
+        }
+        return difference.toDouble() / (6.0 * samples.toDouble())
+    }
+
     private fun channelDifference(a: Int, b: Int): Int {
         val red = abs((a ushr 16 and 0xFF) - (b ushr 16 and 0xFF))
         val green = abs((a ushr 8 and 0xFF) - (b ushr 8 and 0xFF))
@@ -100,4 +135,5 @@ object TemporalRepairConsistency {
     private const val HISTOGRAM_BINS = 16
     private const val HISTOGRAM_SAMPLES = 4096
     private const val SCENE_CUT_THRESHOLD = 0.42
+    private const val COLOR_SCENE_CUT_THRESHOLD = 0.38
 }
