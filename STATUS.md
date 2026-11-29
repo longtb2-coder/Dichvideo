@@ -111,3 +111,37 @@ Mục tiêu sửa lỗi cụ thể:
 Giới hạn còn lại:
 - Nét cọ `maskStrokes` vẫn chưa được chuyển thành mặt nạ pixel đưa vào LaMa. Thay đổi này mới nối lựa chọn duyệt, thời gian và khung vùng; không được tuyên bố đã hoàn thành xóa theo nét cọ.
 - Kết quả CI và kiểm thử của commit mới cần được kiểm tra trước khi xác nhận phần sửa này hoạt động.
+
+
+## 10. Cập nhật tiếp theo — 29/11/2026, 22:45 giờ Việt Nam
+
+### Mốc mã nguồn hiện tại
+- Commit mới nhất trên `main`: `56800193dd23740c8ee473b32a3e70d81e38514d`.
+- Commit bổ sung bộ điều phối tự động: `183c1a2eafa917c5d74a9525ffbb408b0bbf8cc3`.
+- Commit bổ sung nút bắt đầu một lần: `56800193dd23740c8ee473b32a3e70d81e38514d`.
+- [Mã nguồn mới nhất](https://github.com/longtb2-coder/Dichvideo/commit/56800193dd23740c8ee473b32a3e70d81e38514d).
+- [CI của mã nguồn mới nhất](https://github.com/longtb2-coder/Dichvideo/actions/runs/46280388366).
+
+### Thay đổi vừa thực hiện
+- Thêm hành động `one_tap_full_video` vào MediaJobWorker.
+- Luồng một lần bấm hiện gọi tuần tự: nhận dạng và dịch lời thoại → tạo WAV theo câu bằng VieNeu → xuất MP4 với xử lý xóa chữ Trung qua OCR/LaMa và phụ đề/âm thanh.
+- Thêm nút “BẮT ĐẦU TỰ ĐỘNG — XỬ LÝ TRỌN VIDEO” vào màn hình Dịch video.
+- Các công cụ từng bước cũ vẫn còn để dùng riêng khi cần; người dùng không cần chạy chúng nếu dùng nút tự động.
+
+### Trạng thái kiểm tra — chưa được xác nhận
+- CI run `46280388366` của commit mới nhất đang ở trạng thái `pending/queued`; job native ARM64 chưa bắt đầu. Không được nói đã biên dịch thành công.
+- CI run trước đó `46280154051` vẫn đang `in_progress` ở bước biên dịch SEA-G2P; chưa có kết quả cuối.
+- Chưa có APK mới; APK phát hành gần nhất vẫn là `v1.1.11`.
+- Chưa chạy video mẫu thực tế; chưa xác minh chất lượng xóa chữ, đồng bộ lời thoại, giọng đọc và MP4 trên video thật.
+
+### Giới hạn cần giải quyết tiếp
+- Quy trình một lần bấm mới bao gồm nhận dạng/dịch lời thoại và tạo giọng đọc; phần dịch chữ Trung xuất hiện trên hình chưa được hợp nhất thành nội dung dịch trong cùng timeline. Hiện OCR/LaMa được gọi ở giai đoạn xuất để xóa chữ, nhưng chưa chứng minh dịch mọi chữ trên hình.
+- Cần chờ CI của commit mới; sửa ngay nếu Kotlin/Gradle báo lỗi.
+- Sau khi CI đạt, cần kiểm tra workflow phát hành, chữ ký APK và khả năng cài đè trước khi gửi bản cập nhật.
+- Chỉ nghiệm thu sau khi chạy video MP4 thực tế. Chưa có video mẫu từ người dùng trong phiên hiện tại.
+
+### Việc tiếp theo bắt buộc
+1. Theo dõi CI `46280388366` đến khi kết thúc; lấy log lỗi nếu thất bại và sửa trực tiếp.
+2. Kiểm tra APK build, chữ ký trùng bản phát hành và phát hành APK thử nếu đủ điều kiện.
+3. Hoàn thiện việc hợp nhất dịch chữ trên hình vào pipeline tự động, không yêu cầu người dùng chạy từng công cụ.
+4. Chạy video mẫu thực tế và đánh giá đầu ra trước khi tuyên bố hoàn thành.
