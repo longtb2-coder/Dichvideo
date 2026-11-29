@@ -55,6 +55,8 @@ class DialogueVideoCompositionExporter(private val context: Context) {
         voicePercent: Int,
         musicPercent: Int,
         musicUri: Uri? = null,
+        textRemovalTracks: List<TextRegionTracker.Track> = emptyList(),
+        lamaModelFile: File? = null,
         progress: (Int, String) -> Unit = { _, _ -> }
     ): Exported {
         require(timelineFile.isFile) { "Không tìm thấy timeline phụ đề lời thoại." }
@@ -74,9 +76,19 @@ class DialogueVideoCompositionExporter(private val context: Context) {
         val sourceHasAudio = hasTrack(sourceUri, "audio/")
         val overlay = TimedSubtitleOverlay(cues)
         val sequences = mutableListOf<EditedMediaItemSequence>()
+        val videoEffects = mutableListOf<androidx.media3.common.Effect>()
+        if (textRemovalTracks.isNotEmpty()) {
+            val verifiedModel = lamaModelFile
+                ?: error("Thiếu mô hình LaMa để xóa chữ Trung Quốc theo từng khung hình.")
+            require(LaMaModelStore.isValidModel(verifiedModel)) {
+                "Mô hình LaMa không vượt qua kiểm tra SHA-256."
+            }
+            videoEffects += LaMaVideoTextRemovalEffect(verifiedModel, textRemovalTracks)
+        }
+        videoEffects += OverlayEffect(listOf(overlay))
         val videoItem = EditedMediaItem.Builder(MediaItem.fromUri(sourceUri))
             .setRemoveAudio(true)
-            .setEffects(Effects(emptyList(), listOf(OverlayEffect(listOf(overlay)))))
+            .setEffects(Effects(emptyList(), videoEffects))
             .build()
         sequences += EditedMediaItemSequence.withVideoFrom(listOf(videoItem))
 
