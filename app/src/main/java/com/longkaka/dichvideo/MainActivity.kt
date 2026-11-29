@@ -348,6 +348,9 @@ class MainActivity : AppCompatActivity() {
         addAction("01   NHẬP VIDEO / CHỌN NHIỀU TẬP", {
             sourceVideoPicker.launch(arrayOf("video/*"))
         })
+        addAction("▶  BẮT ĐẦU TỰ ĐỘNG — XỬ LÝ TRỌN VIDEO", {
+            startOneTapFullProcessing()
+        })
         addAction("02   CHỌN GIỌNG ĐỌC & ÂM LƯỢNG", { showVoiceSubtitleSettings() })
         addAction("03   TẢI MÔ HÌNH NHẬN DẠNG THOẠI (239 MB)", { downloadSenseVoiceModel() })
         addAction("04   NHẬN DẠNG + DỊCH LỜI THOẠI TRUNG–VIỆT", { startAsrDialogueTranslation() })
@@ -785,6 +788,22 @@ class MainActivity : AppCompatActivity() {
         enqueueBackgroundJob(
             Data.Builder().putString(MediaJobWorker.KEY_ACTION, MediaJobWorker.ACTION_DOWNLOAD_ASR_MODEL).build(),
             "Đã đưa tải mô hình SenseVoice vào hàng đợi. Dung lượng mô hình khoảng 239 MB; ứng dụng sẽ kiểm tra SHA-256 trước khi sử dụng."
+        )
+    }
+
+    private fun startOneTapFullProcessing() {
+        val uri = currentVideoUri ?: importedVideos.firstOrNull()
+        if (uri == null) {
+            status.text = "Trước tiên hãy nhập video cần xử lý."
+            videoPicker.launch(arrayOf("video/*"))
+            return
+        }
+        enqueueBackgroundJob(
+            Data.Builder()
+                .putString(MediaJobWorker.KEY_ACTION, MediaJobWorker.ACTION_ONE_TAP)
+                .putString(MediaJobWorker.KEY_URI, uri.toString())
+                .build(),
+            "Đã bắt đầu xử lý tự động. Ứng dụng sẽ tự nhận dạng, dịch, tạo giọng VieNeu, xóa chữ Trung và xuất MP4 mà không cần chạy từng bước."
         )
     }
 
