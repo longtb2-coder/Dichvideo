@@ -48,11 +48,23 @@ jobs:
           DICHVIDEO_KEY_PASSWORD: ${{ secrets.DICHVIDEO_KEY_PASSWORD }}
         run: gradle --no-daemon testDebugUnitTest assembleRelease
 
-      - name: Xác minh chữ ký và chuẩn bị APK
+      - name: Xác minh chữ ký trùng bản đang phát hành và chuẩn bị APK
         run: |
+          set -euo pipefail
           APK="app/build/outputs/apk/release/app-release.apk"
           test -s "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+          APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          "$APKSIGNER" verify --verbose "$APK"
+          curl -fL "https://github.com/longtb2-coder/Dichvideo/releases/download/v1.1.10/DICHVIDEO.apk" -o "$RUNNER_TEMP/current-release.apk"
+          "$APKSIGNER" verify --verbose "$RUNNER_TEMP/current-release.apk"
+          NEW_CERT="$("$APKSIGNER" verify --print-certs "$APK" | awk -F': ' '/Signer #1 certificate SHA-256 digest/ {print $2; exit}')"
+          OLD_CERT="$("$APKSIGNER" verify --print-certs "$RUNNER_TEMP/current-release.apk" | awk -F': ' '/Signer #1 certificate SHA-256 digest/ {print $2; exit}')"
+          test -n "$NEW_CERT"
+          test -n "$OLD_CERT"
+          if [ "$NEW_CERT" != "$OLD_CERT" ]; then
+            echo "::error::Chữ ký APK mới không trùng bản đang cài; không phát hành."
+            exit 1
+          fi
           cp "$APK" DICHVIDEO.apk
 
       - name: Tạo hoặc cập nhật bản phát hành GitHub
