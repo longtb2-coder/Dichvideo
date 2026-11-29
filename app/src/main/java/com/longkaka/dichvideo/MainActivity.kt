@@ -381,7 +381,7 @@ class MainActivity : AppCompatActivity() {
                 status.text = "Thiết bị không mở được trang cài giọng đọc. Hãy vào Cài đặt Android → Trợ năng hoặc Ngôn ngữ & nhập liệu → Đầu ra chuyển văn bản thành giọng nói."
             }
         })
-        addAction("TẠO GIỌNG ĐỌC THỬ (GIỌNG ANDROID)", {
+        addAction("TẢI MÔ HÌNH + TẠO GIỌNG MẪU VIE NEU TURBO BF16", {
             enqueueBackgroundJob(
                 Data.Builder().putString(MediaJobWorker.KEY_ACTION, MediaJobWorker.ACTION_TTS_SAMPLE).build(),
                 "Đã đưa tác vụ tạo giọng đọc thử vào hàng đợi nền."
@@ -390,7 +390,7 @@ class MainActivity : AppCompatActivity() {
         addAction("NGHE GIỌNG ĐỌC MẪU VỪA TẠO", { playTtsPreview() })
         addAction("CHỌN KIỂU PHỤ ĐỀ", { chooseSubtitleMode(settings.subtitleMode) })
         addAction("ĐIỀU CHỈNH ÂM LƯỢNG", { showVoiceSubtitleVolumes(settings) })
-        addSectionNote("Giọng đọc thử dùng bộ đọc tiếng Việt có sẵn trên điện thoại, không cần API trả phí. Nếu chưa có giọng Việt, hãy tải trong cài đặt Android. Đây mới là kiểm tra TTS; nhận dạng lời thoại, căn thời gian và ghép thành video dịch vẫn chưa hoàn thiện.")
+        addSectionNote("Giọng mẫu dùng VieNeu Turbo BF16 chạy trực tiếp trên điện thoại, không cần API trả phí. Lần đầu cần tải mô hình khoảng 292 MB, từ điển SEA-G2P và gói giọng Minh Quân. Việc tạo WAV theo từng câu và phối âm sẽ được kiểm tra riêng trước khi bật xuất video hoàn chỉnh.")
         addAction("← Quay lại Dịch video", { showTranslateModule() })
     }
 
