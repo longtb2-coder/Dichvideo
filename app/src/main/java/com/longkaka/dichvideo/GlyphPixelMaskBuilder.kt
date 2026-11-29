@@ -1,5 +1,7 @@
 package com.longkaka.dichvideo
 
+import android.graphics.Bitmap
+import android.graphics.Color
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -84,6 +86,14 @@ object GlyphPixelMaskBuilder {
             "Mặt nạ chiếm quá nhiều khung hình; cần kiểm tra OCR trước khi phục hồi."
         }
         return Result(expanded, count, coverage)
+    }
+
+    fun toBitmap(width: Int, height: Int, result: Result): Bitmap {
+        require(width > 0 && height > 0 && result.mask.size == width * height)
+        val pixels = IntArray(result.mask.size) { index ->
+            if (result.mask[index]) Color.WHITE else Color.BLACK
+        }
+        return Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
     }
 
     private fun sampleBackgroundRing(
