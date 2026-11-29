@@ -268,11 +268,54 @@ class DialogueVideoCompositionExporter(private val context: Context) {
         }
         val uri = Uri.fromFile(file)
         require(hasTrack(uri, "video/")) { "MP4 đầu ra bị thiếu track hình ảnh." }
+        verifyDecodedVideoFrames(file, actualDuration)
         val audio = hasTrack(uri, "audio/")
-        if (expectedAudio) require(audio) { "MP4 đầu ra bị thiếu track âm thanh." }
+        if (expectedAudio) {
+            require(audio) { "MP4 đầu ra bị thiếu track âm thanh." }
+            require(hasReadableAudioSample(uri)) {
+                "MP4 có track âm thanh nhưng không đọc được gói âm thanh đầu tiên."
+            }
+        }
         return actualDuration to audio
     }
 
+    /** Decode actual frames at the beginning, middle and end, not metadata alone. */
+    private fun verifyDecodedVideoFrames(file: File, durationMs: Long) {
+        val retriever = MediaMetadataRetriever()
+        try {
+            retriever.setDataSource(file.absolutePath)
+            val sampleTimesMs = listOf(0L, durationMs / 2L, (durationMs - 500L).coerceAtLeast(0L)).distinct()
+            sampleTimesMs.forEach { timeMs ->
+                val frame = retriever.getFrameAtTime(timeMs * 1000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                    ?: error("Không giải mã được khung hình MP4 tại " + timeMs + " ms.")
+                try {
+                    require(frame.width > 0 && frame.height > 0) {
+                        "Khung hình MP4 giải mã được nhưng kích thước không hợp lệ."
+                    }
+                } finally {
+                    frame.recycle()
+                }
+            }
+        } finally {
+            retriever.release()
+        }
+    }
+
+    /** Confirm that the encoded audio track contains readable media packets. */
+    private fun hasReadableAudioSample(uri: Uri): Boolean {
+        val extractor = MediaExtractor()
+        return try {
+            extractor.setDataSource(context, uri, null)
+            val audioTrack = (0 until extractor.trackCount).firstOrNull { index ->
+                (extractor.getTrackFormat(index).getString(MediaFormat.KEY_MIME) ?: "").startsWith("audio/")
+            } ?: return false
+            extractor.selectTrack(audioTrack)
+            val buffer = java.nio.ByteBuffer.allocate(64 * 1024)
+            extractor.readSampleData(buffer, 0) > 0
+        } finally {
+            extractor.release()
+        }
+    }
     private class TimedSubtitleOverlay(private val cues: List<SubtitleCue>) : CanvasOverlay(true) {
         private val backgroundPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
             color = 0xB9000000.toInt()
