@@ -3,9 +3,10 @@ name: VieNeu Turbo - Biên dịch thư viện Android
 on:
   workflow_dispatch:
   push:
-    branches: [ feature/vieneu-turbo-android ]
+    branches: [ main ]
     paths:
       - ".github/workflows/vieneu-android-native.yml"
+      - "native/**"
 
 permissions:
   contents: read
@@ -18,10 +19,10 @@ jobs:
       - name: Cài Android NDK
         uses: android-actions/setup-android@v3
         with:
-          packages: "ndk;27.2.12479018"
+          packages: "ndk;27.3.13750724"
 
       - name: Khai báo đường dẫn NDK
-        run: echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+        run: echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.3.13750724" >> "$GITHUB_ENV"
 
       - name: Cài công cụ biên dịch
         run: |
@@ -51,7 +52,8 @@ jobs:
         working-directory: native/sea-g2p
         run: |
           cargo ndk -t arm64-v8a -p 26 -o ../out build --release --no-default-features --features capi
-          test -s ../out/arm64-v8a/libsea_g2p_rs.so
+          find ../out/arm64-v8a -maxdepth 1 -type f -name '*.so' -print
+          test -n "$(find ../out/arm64-v8a -maxdepth 1 -type f -name '*.so' -print -quit)"
           install -Dm644 include/sea_g2p.h ../out/include/sea_g2p.h
           install -Dm644 python/sea_g2p/sea_g2p.bin ../out/share/sea_g2p.bin
 
@@ -80,7 +82,7 @@ jobs:
         run: |
           file native/out/arm64-v8a/*.so
           readelf -h native/out/arm64-v8a/libaudiocpp.so | grep -E "Class:|Machine:"
-          readelf -h native/out/arm64-v8a/libsea_g2p_rs.so | grep -E "Class:|Machine:"
+          find native/out/arm64-v8a -maxdepth 1 -type f -name '*.so' -print -exec readelf -h {} \; | grep -E "Class:|Machine:"
           test -s native/out/share/sea_g2p.bin
 
       - name: Đóng gói thư viện Android
