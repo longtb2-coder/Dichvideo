@@ -4,6 +4,8 @@ import android.content.Context
 import java.io.Closeable
 import java.io.File
 import java.io.RandomAccessFile
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 
 /** VieNeu Turbo BF16 on-device TTS through the bundled audio.cpp and SEA-G2P C ABIs. */
 class VietnameseTtsEngine(
@@ -63,11 +65,13 @@ class VietnameseTtsEngine(
     fun readWavDurationMs(file: File): Long {
         RandomAccessFile(file, "r").use { wav ->
             require(wav.length() >= 44L) { "Tệp WAV quá ngắn." }
-            wav.seek(22)
-            val channels = Short.reverseBytes(wav.readShort()).toInt()
-            val sampleRate = Integer.reverseBytes(wav.readInt())
-            wav.seek(40)
-            val dataBytes = Integer.reverseBytes(wav.readInt()).toLong() and 0xffffffffL
+            val header = ByteArray(44)
+            wav.seek(0)
+            wav.readFully(header)
+            val littleEndian = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN)
+            val channels = littleEndian.getShort(22).toInt()
+            val sampleRate = littleEndian.getInt(24)
+            val dataBytes = littleEndian.getInt(40).toLong() and 0xffffffffL
             require(channels in 1..2 && sampleRate > 0 && dataBytes > 0L) { "Thông tin WAV không hợp lệ." }
             return dataBytes * 1000L / (sampleRate.toLong() * channels * 2L)
         }
