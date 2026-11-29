@@ -75,7 +75,18 @@ class LaMaModelStore(context: Context) {
         }
     }
 
-    private fun sha256(file: File): String {
+    companion object {
+        const val MODEL_NAME = "lama_fp16w.onnx"
+        const val MODEL_BYTES = 102_527_873L
+        const val MODEL_SHA256 = "3000bc2ada170e1a4dc5b1926c9a7cefc3bf66892069cbf7e2a2736cb3ccf84a"
+        const val MODEL_URL =
+            "https://huggingface.co/AUXOUT-TEAM/agit-lama-inpainting/resolve/main/lama_fp16w.onnx"
+
+        fun isValidModel(file: File): Boolean =
+            file.isFile && file.length() == MODEL_BYTES &&
+                runCatching { sha256File(file).equals(MODEL_SHA256, ignoreCase = true) }.getOrDefault(false)
+
+        private fun sha256File(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
         file.inputStream().buffered(256 * 1024).use { input ->
             val buffer = ByteArray(256 * 1024)
@@ -86,17 +97,11 @@ class LaMaModelStore(context: Context) {
             }
         }
         return digest.digest().joinToString("") { "%02x".format(it) }
+        }
     }
 
     private fun formatBytes(value: Long): String =
         if (value >= 1024L * 1024L) "%.1f MB".format(value / (1024.0 * 1024.0))
         else "${value / 1024L} KB"
 
-    companion object {
-        const val MODEL_NAME = "lama_fp16w.onnx"
-        const val MODEL_BYTES = 102_527_873L
-        const val MODEL_SHA256 = "3000bc2ada170e1a4dc5b1926c9a7cefc3bf66892069cbf7e2a2736cb3ccf84a"
-        const val MODEL_URL =
-            "https://huggingface.co/AUXOUT-TEAM/agit-lama-inpainting/resolve/main/lama_fp16w.onnx"
-    }
 }
