@@ -75,4 +75,40 @@ class TemporalRepairConsistencyTest {
         assertTrue(result.pixels.contentEquals(current))
     }
 
+    @Test
+    fun compensatesSmallBackgroundMotionWhenMatchingPreviousRepair() {
+        val width = 64
+        val height = 48
+        val previousSource = IntArray(width * height) { index ->
+            val x = index % width
+            val y = index / width
+            val red = (x * 37 + y * 17 + x * y * 3) and 0xFF
+            val green = (x * 13 + y * 29 + x * y * 5) and 0xFF
+            val blue = (x * 19 + y * 7 + x * y * 11) and 0xFF
+            (0xFF shl 24) or (red shl 16) or (green shl 8) or blue
+        }
+        val currentSource = IntArray(width * height) { index ->
+            val x = index % width
+            val y = index / width
+            previousSource[y * width + (x - 2).coerceAtLeast(0)]
+        }
+        val currentMask = BooleanArray(width * height)
+        val previousMask = BooleanArray(width * height)
+        for (y in 20..27) {
+            for (x in 24..29) currentMask[y * width + x] = true
+            for (x in 22..27) previousMask[y * width + x] = true
+        }
+        val currentRepair = IntArray(width * height) { 0xFF404040.toInt() }
+        val previousRepair = IntArray(width * height) { 0xFF808080.toInt() }
+
+        val result = TemporalRepairConsistency.stabilize(
+            width, height, currentSource, currentRepair, currentMask,
+            previousSource, previousRepair, previousMask
+        )
+
+        assertFalse(result.sceneCut)
+        assertTrue(result.blendedPixels > 0)
+        assertEquals(0xFF505050.toInt(), result.pixels[22 * width + 26])
+    }
+
 }
