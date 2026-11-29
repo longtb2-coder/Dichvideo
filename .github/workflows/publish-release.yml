@@ -90,10 +90,16 @@ jobs:
           "$APKSIGNER" verify --verbose "$APK"
           curl -fL "https://github.com/longtb2-coder/Dichvideo/releases/download/v1.1.10/DICHVIDEO.apk" -o "$RUNNER_TEMP/current-release.apk"
           "$APKSIGNER" verify --verbose "$RUNNER_TEMP/current-release.apk"
-          NEW_CERT="$("$APKSIGNER" verify --print-certs "$APK" 2>&1 | awk -F': ' '/Signer #1 certificate SHA-256 digest/ {print $2; exit}')"
-          OLD_CERT="$("$APKSIGNER" verify --print-certs "$RUNNER_TEMP/current-release.apk" 2>&1 | awk -F': ' '/Signer #1 certificate SHA-256 digest/ {print $2; exit}')"
-          test -n "$NEW_CERT"
-          test -n "$OLD_CERT"
+          NEW_CERT_OUTPUT="$("$APKSIGNER" verify --verbose --print-certs "$APK" 2>&1)"
+          OLD_CERT_OUTPUT="$("$APKSIGNER" verify --verbose --print-certs "$RUNNER_TEMP/current-release.apk" 2>&1)"
+          echo "Thông tin chứng thư APK mới:"
+          printf '%s\\n' "$NEW_CERT_OUTPUT"
+          echo "Thông tin chứng thư APK đang phát hành:"
+          printf '%s\\n' "$OLD_CERT_OUTPUT"
+          NEW_CERT="$(printf '%s\\n' "$NEW_CERT_OUTPUT" | grep -Eio '([[:xdigit:]]{2}:){31}[[:xdigit:]]{2}|[[:xdigit:]]{64}' | head -1 | tr -d ':')"
+          OLD_CERT="$(printf '%s\\n' "$OLD_CERT_OUTPUT" | grep -Eio '([[:xdigit:]]{2}:){31}[[:xdigit:]]{2}|[[:xdigit:]]{64}' | head -1 | tr -d ':')"
+          test -n "$NEW_CERT" || { echo "::error::Không đọc được SHA-256 chứng thư APK mới."; exit 1; }
+          test -n "$OLD_CERT" || { echo "::error::Không đọc được SHA-256 chứng thư APK đang phát hành."; exit 1; }
           echo "Chứng thư APK mới (SHA-256): $NEW_CERT"
           echo "Chứng thư APK đang phát hành (SHA-256): $OLD_CERT"
           if [ "$NEW_CERT" != "$OLD_CERT" ]; then
