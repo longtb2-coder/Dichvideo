@@ -383,16 +383,9 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
             runCatching {
                 val review = JSONObject(reviewFile.readText(Charsets.UTF_8))
                 if (review.optString("sourceUri") == sourceUri.toString()) {
-                    val decisions = review.optJSONArray("tracks") ?: JSONArray()
-                    val approvedIds = buildSet {
-                        for (index in 0 until decisions.length()) {
-                            val item = decisions.optJSONObject(index) ?: continue
-                            if (item.optBoolean("approved")) add(item.optInt("trackId", -1))
-                        }
-                    }
-                    tracks = tracks.filter { it.id in approvedIds }
+                    tracks = ReviewedTextTrackApplier.apply(tracks, review)
                     setProgressAsync(Data.Builder().putInt("progress", progressStart)
-                        .putString("message", "Đã áp dụng lựa chọn duyệt vùng chữ: ${tracks.size} vùng được phép xóa.")
+                        .putString("message", "Đã áp dụng vùng được duyệt, thời gian và khung chữ đã chỉnh: ${tracks.size} vùng.")
                         .build())
                 }
             }.onFailure { error ->
