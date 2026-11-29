@@ -332,45 +332,39 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showTranslateModule() {
-        resetScreen("DỊCH VIDEO", "Luồng dịch tập trung: nhập video → giọng đọc → khung dịch → xử lý.")
+        resetScreen("DỊCH VIDEO TỰ ĐỘNG", "Chọn video, nhấn một lần. DICHVIDEO tự chạy các công đoạn trong nền.")
         selectedVideo = TextView(this).apply {
-            text = if (importedVideos.isNotEmpty()) {
-                "Đã nhập ${importedVideos.size} video/tập. Video đầu tiên sẽ được dùng cho thao tác đơn."
-            } else {
-                currentVideoUri?.let { "Video hiện chọn: ${getVideoDisplayName(it)}" } ?: "Chưa nhập video"
+            text = when {
+                importedVideos.size > 1 -> "Đã chọn ${importedVideos.size} video. Hiện luồng tự động xử lý video đầu tiên: ${getVideoDisplayName(importedVideos.first())}"
+                currentVideoUri != null -> "Video đã chọn: ${getVideoDisplayName(currentVideoUri!!)}"
+                else -> "Chưa chọn video. Hãy nhập video để bắt đầu."
             }
             textSize = 14f
             setTextColor(0xFFEAF2F8.toInt())
             gravity = Gravity.CENTER
-            setPadding(0, dp(12), 0, dp(8))
+            setPadding(dp(8), dp(16), dp(8), dp(12))
+            background = panelBackground(intArrayOf(0xFF14253D.toInt(), 0xFF172D48.toInt()), 14)
         }
         screenRoot.addView(selectedVideo, matchWrap())
-        addAction("01   NHẬP VIDEO / CHỌN NHIỀU TẬP", {
+        addAction("CHỌN VIDEO TỪ ĐIỆN THOẠI", {
             sourceVideoPicker.launch(arrayOf("video/*"))
         })
         addAction("▶  BẮT ĐẦU TỰ ĐỘNG — XỬ LÝ TRỌN VIDEO", {
             startOneTapFullProcessing()
         })
-        addAction("02   CHỌN GIỌNG ĐỌC & ÂM LƯỢNG", { showVoiceSubtitleSettings() })
-        addAction("03   TẢI MÔ HÌNH NHẬN DẠNG THOẠI (239 MB)", { downloadSenseVoiceModel() })
-        addAction("04   NHẬN DẠNG + DỊCH LỜI THOẠI TRUNG–VIỆT", { startAsrDialogueTranslation() })
-        addAction("05   QUÉT CHỮ / TẠO KHUNG DỊCH", { startChineseOcrScan() })
-        addAction("06   CHỈNH SỬA KHUNG & VỊ TRÍ DỊCH", { openLatestOcrReview() })
-        addAction("07   QUÉT VÀ DỊCH CHỮ TRÊN HÌNH", { startOcrTranslate() })
-        addAction("08   XUẤT VIDEO PHỤ ĐỀ ĐÃ DỊCH", { startSubtitleExport() })
-        addAction("09   TẠO GIỌNG VIE NEU THEO TỪNG CÂU", { startDialogueTts() })
-        addAction("10   XUẤT PHỤ ĐỀ LỜI THOẠI TIẾNG VIỆT", { startDialogueSubtitleExport() })
-        addAction("11   XUẤT VIDEO HOÀN CHỈNH (GIỌNG + ÂM THANH + NHẠC)", { startDialogueFullExport() })
-        addAction("QUÉT OCR HÀNG LOẠT NHIỀU TẬP", { batchScanPicker.launch(arrayOf("video/*")) })
+        addAction("⚙  CÀI ĐẶT GIỌNG ĐỌC / ÂM LƯỢNG (TÙY CHỌN)", {
+            showVoiceSubtitleSettings()
+        })
         scanResultText = TextView(this).apply {
-            text = "Tiến độ và kết quả tác vụ sẽ hiển thị tại đây."
+            text = "Sẵn sàng xử lý. Sau khi bắt đầu, tiến độ và kết quả sẽ hiển thị tại đây."
             textSize = 14f
             setTextColor(0xFFEAF2F8.toInt())
             gravity = Gravity.CENTER
-            setPadding(0, dp(12), 0, dp(8))
+            setPadding(dp(10), dp(16), dp(10), dp(16))
+            background = panelBackground(intArrayOf(0xFF14253D.toInt(), 0xFF172D48.toInt()), 14)
         }
         screenRoot.addView(scanResultText, matchWrap())
-        addSectionNote("Quy trình hoàn chỉnh: tạo WAV VieNeu theo từng câu, căn tốc độ, trộn tiếng gốc và nhạc nền tùy chọn, rồi ghép phụ đề vào video. Chỉ xác nhận hoàn tất khi MP4 đầu ra vượt qua kiểm tra.")
+        addSectionNote("Tự động: nhận dạng và dịch lời thoại → tạo giọng VieNeu → xử lý chữ Trung bằng OCR/LaMa → ghép âm thanh, phụ đề và xuất MP4. Các công cụ chuyên sâu không còn chen vào màn hình chính.")
         addBackButton()
     }
 
