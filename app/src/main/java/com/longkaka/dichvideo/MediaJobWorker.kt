@@ -26,6 +26,8 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
             val output = when (action) {
                 ACTION_OCR_BATCH -> runBatchOcr(readUriStrings())
                 ACTION_OCR_TRANSLATE -> runOcrAndTranslate()
+                ACTION_DOWNLOAD_ASR_MODEL -> runDownloadAsrModel()
+                ACTION_ASR_TRANSLATE_DIALOGUE -> runAsrAndTranslateDialogue()
                 ACTION_TTS_SAMPLE -> runTtsSample()
                 ACTION_EXPORT_SUBTITLES -> runSubtitleExport()
                 ACTION_SPLIT -> runSplit()
@@ -112,6 +114,75 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
         return Data.Builder().putString("message", message).putString("report_path", scan.reportFile.absolutePath)
             .putString("timeline_path", timelineFile.absolutePath)
             .putInt("translated_count", translated).build()
+    }
+
+
+    private fun runDownloadAsrModel(): Data {
+        val directory = SenseVoiceModelStore.download(applicationContext, { isStopped }) { percent, message ->
+            setProgressAsync(Data.Builder().putInt("progress", percent).putString("message", message).build())
+            setForegroundAsync(foregroundInfo("$percent% • $message"))
+        }
+        return Data.Builder().putString("message", "Đã tải và xác minh mô hình SenseVoice: ${directory.absolutePath}")
+            .putString("model_directory", directory.absolutePath).putInt("progress", 100).build()
+    }
+
+    private fun runAsrAndTranslateDialogue(): Data {
+        val uri = inputData.getString(KEY_URI)?.let(Uri::parse) ?: error("Chưa chọn video để nhận dạng lời thoại.")
+        setProgressAsync(Data.Builder().putInt("progress", 1).putString("message", "Đang kiểm tra mô hình nhận dạng…").build())
+        val modelDirectory = SenseVoiceModelStore.download(applicationContext, { isStopped }) { percent, message ->
+            setProgressAsync(Data.Builder().putInt("progress", percent * 15 / 100).putString("message", message).build())
+        }
+        if (isStopped) throw InterruptedException("Tác vụ đã dừng.")
+        setProgressAsync(Data.Builder().putInt("progress", 18).putString("message", "Đang giải mã track âm thanh của video…").build())
+        val decoded = VideoAudioDecoder(applicationContext).decodeToMono16k(uri, { isStopped }) { percent, message ->
+            val overall = 18 + percent * 27 / 100
+            setProgressAsync(Data.Builder().putInt("progress", overall).putString("message", message).build())
+            setForegroundAsync(foregroundInfo("$overall% • $message"))
+        }
+        val rawSentences = mutableListOf<RawSpeechSentence>()
+        try {
+            SenseVoiceAsrEngine(modelDirectory, numThreads = 2).use { engine ->
+                val windowSamples = 20 * VideoAudioDecoder.TARGET_RATE
+                var start = 0L
+                while (start < decoded.sampleCount) {
+                    if (isStopped) throw InterruptedException("Tác vụ đã dừng.")
+                    val count = minOf(windowSamples.toLong(), decoded.sampleCount - start).toInt()
+                    if (count < VideoAudioDecoder.TARGET_RATE / 3) break
+                    val samples = decoded.readWindow(start, count)
+                    if (samples.isEmpty()) break
+                    val transcript = engine.recognize(samples)
+                    rawSentences += SpeechSentenceSegmenter.split(transcript, start * 1000L / VideoAudioDecoder.TARGET_RATE)
+                    start += count
+                    val percent = 45 + (start * 25 / decoded.sampleCount.coerceAtLeast(1L)).toInt()
+                    setProgressAsync(Data.Builder().putInt("progress", percent)
+                        .putString("message", "Đang nhận dạng lời thoại tiếng Trung… ${(start * 100 / decoded.sampleCount).toInt()}%").build())
+                    setForegroundAsync(foregroundInfo("$percent% • Đang nhận dạng lời thoại"))
+                }
+            }
+        } finally {
+            decoded.close()
+        }
+        require(rawSentences.isNotEmpty()) { "Không nhận dạng được lời thoại. Video có thể không có tiếng nói rõ ràng." }
+        setProgressAsync(Data.Builder().putInt("progress", 72).putString("message", "Đang dịch lời thoại Trung–Việt bằng mô hình trên thiết bị…").build())
+        val translated = OnDeviceDialogueTranslator(applicationContext).translate(rawSentences) { percent, message ->
+            val overall = 72 + percent * 23 / 100
+            setProgressAsync(Data.Builder().putInt("progress", overall).putString("message", message).build())
+            setForegroundAsync(foregroundInfo("$overall% • $message"))
+        }
+        require(translated.isNotEmpty()) { "Nhận dạng được tiếng Trung nhưng không tạo được bản dịch." }
+        val directory = File(applicationContext.filesDir, "dialogue_timelines").apply { mkdirs() }
+        val timeline = File(directory, "speech_vi_${System.currentTimeMillis()}.json")
+        val root = DialogueTimelineCodec.toJson(translated)
+            .put("sourceUri", uri.toString())
+            .put("engine", "SenseVoice sherpa-onnx + ML Kit on-device")
+            .put("sourceLanguage", "zh")
+            .put("targetLanguage", "vi")
+            .put("segmentCount", translated.size)
+        timeline.writeText(root.toString(2), Charsets.UTF_8)
+        val message = "Đã nhận dạng và dịch ${translated.size} câu thoại. Timeline: ${timeline.absolutePath}. Giọng đọc VieNeu Turbo và phối âm chưa được ghép ở bước này."
+        setProgressAsync(Data.Builder().putInt("progress", 100).putString("message", message).build())
+        return Data.Builder().putString("message", message).putString("timeline_path", timeline.absolutePath)
+            .putInt("segment_count", translated.size).putString("job_action", ACTION_ASR_TRANSLATE_DIALOGUE).build()
     }
 
     private fun runTtsSample(): Data {
@@ -201,6 +272,8 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
         const val ACTION_OCR_BATCH = "ocr_batch"
         const val ACTION_OCR_TRANSLATE = "ocr_translate"
         const val ACTION_TTS_SAMPLE = "tts_sample"
+        const val ACTION_DOWNLOAD_ASR_MODEL = "download_asr_model"
+        const val ACTION_ASR_TRANSLATE_DIALOGUE = "asr_translate_dialogue"
         const val ACTION_SPLIT = "split"
         const val ACTION_MERGE = "merge"
         const val ACTION_EXPORT_SUBTITLES = "export_subtitles"
