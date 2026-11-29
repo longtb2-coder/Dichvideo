@@ -56,9 +56,10 @@ class VideoAudioDecoder(private val context: Context) {
             var pcmEncoding = android.media.AudioFormat.ENCODING_PCM_16BIT
             var sourceFrameIndex = 0L
             var nextTargetPosition = 0.0
-            var previousFrame: FloatArray? = null
+            var previousSample = 0f
+            var hasPreviousSample = false
             var targetCount = 0L
-            val ratio = sampleRate.toDouble() / TARGET_RATE
+            var ratio = sampleRate.toDouble() / TARGET_RATE
             BufferedOutputStream(FileOutputStream(output), 256 * 1024).use { sink ->
                 val info = MediaCodec.BufferInfo()
                 while (!outputDone) {
@@ -83,6 +84,7 @@ class VideoAudioDecoder(private val context: Context) {
                             sampleRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
                             channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
                             if (format.containsKey(MediaFormat.KEY_PCM_ENCODING)) pcmEncoding = format.getInteger(MediaFormat.KEY_PCM_ENCODING)
+                            ratio = sampleRate.toDouble() / TARGET_RATE
                         }
                         MediaCodec.INFO_TRY_AGAIN_LATER -> Unit
                         else -> if (outputIndex >= 0) {
@@ -95,17 +97,15 @@ class VideoAudioDecoder(private val context: Context) {
                                 val frameBytes = channels * bytesPerSample
                                 val frameCount = info.size / frameBytes
                                 for (frame in 0 until frameCount) {
-                                    val current = FloatArray(1)
                                     var mono = 0f
                                     for (channel in 0 until channels) {
                                         mono += if (bytesPerSample == 4) pcm.float else pcm.short / 32768.0f
                                     }
-                                    current[0] = (mono / channels).coerceIn(-1f, 1f)
-                                    val previous = previousFrame
-                                    if (previous != null) {
+                                    val currentSample = (mono / channels).coerceIn(-1f, 1f)
+                                    if (hasPreviousSample) {
                                         while (nextTargetPosition <= sourceFrameIndex.toDouble()) {
                                             val fraction = (nextTargetPosition - (sourceFrameIndex - 1).toDouble()).coerceIn(0.0, 1.0).toFloat()
-                                            val sample = (previous[0] + (current[0] - previous[0]) * fraction).coerceIn(-1f, 1f)
+                                            val sample = (previousSample + (currentSample - previousSample) * fraction).coerceIn(-1f, 1f)
                                             val value = (sample * 32767f).toInt().coerceIn(-32768, 32767)
                                             sink.write(value and 0xFF)
                                             sink.write((value shr 8) and 0xFF)
@@ -113,7 +113,8 @@ class VideoAudioDecoder(private val context: Context) {
                                             nextTargetPosition += ratio
                                         }
                                     }
-                                    previousFrame = current
+                                    previousSample = currentSample
+                                    hasPreviousSample = true
                                     sourceFrameIndex++
                                 }
                             }
