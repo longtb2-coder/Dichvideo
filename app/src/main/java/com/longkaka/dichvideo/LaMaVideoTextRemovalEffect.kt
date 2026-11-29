@@ -66,7 +66,7 @@ class LaMaVideoTextRemovalEffect(
             image: ByteBufferGlEffect.Image,
             presentationTimeUs: Long
         ): ListenableFuture<Bitmap> {
-            check(!released) { "Bộ phục hồi khung hình đã được giải phóng." }
+            check(!released.get()) { "Bộ phục hồi khung hình đã được giải phóng." }
             require(image.width == width && image.height == height) {
                 "Kích thước khung hình Media3 thay đổi ngoài cấu hình."
             }
