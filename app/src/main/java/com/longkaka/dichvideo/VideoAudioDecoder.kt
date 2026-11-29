@@ -20,7 +20,7 @@ class VideoAudioDecoder(private val context: Context) {
             java.io.RandomAccessFile(pcmFile, "r").use { file ->
                 file.seek(startSample * 2L)
                 val bytes = ByteArray(count * 2)
-                val read = file.read(bytes)
+                val read = runCatching { file.readFully(bytes); bytes.size }.getOrDefault(0)
                 if (read <= 0) return FloatArray(0)
                 val samples = read / 2
                 val buffer = java.nio.ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
