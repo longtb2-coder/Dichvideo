@@ -17,7 +17,8 @@ import kotlin.math.max
 class FrameTextScanner(private val context: Context) {
     data class Detection(
         val timeMs: Long, val text: String, val left: Int, val top: Int,
-        val right: Int, val bottom: Int, val frameWidth: Int, val frameHeight: Int
+        val right: Int, val bottom: Int, val frameWidth: Int, val frameHeight: Int,
+        val glyphBoxes: List<TextGlyphBox> = emptyList()
     )
     data class ScanResult(val durationMs: Long, val sampledFrames: Int, val detections: List<Detection>, val tracks: List<TextRegionTracker.Track>, val reportFile: File)
 
@@ -50,7 +51,18 @@ class FrameTextScanner(private val context: Context) {
                                 clipped.right = clipped.right.coerceIn(clipped.left, bitmap.width)
                                 clipped.bottom = clipped.bottom.coerceIn(clipped.top, bitmap.height)
                                 if (clipped.width() > 0 && clipped.height() > 0) {
-                                    found += Detection(timeMs, value, clipped.left, clipped.top, clipped.right, clipped.bottom, bitmap.width, bitmap.height)
+                                    val glyphBoxes = line.elements.mapNotNull { element ->
+                                        element.boundingBox?.let { Rect(it) }
+                                    }.mapNotNull { elementBox ->
+                                        elementBox.left = elementBox.left.coerceIn(0, bitmap.width)
+                                        elementBox.top = elementBox.top.coerceIn(0, bitmap.height)
+                                        elementBox.right = elementBox.right.coerceIn(elementBox.left, bitmap.width)
+                                        elementBox.bottom = elementBox.bottom.coerceIn(elementBox.top, bitmap.height)
+                                        if (elementBox.width() > 0 && elementBox.height() > 0) {
+                                            TextGlyphBox(elementBox.left, elementBox.top, elementBox.right, elementBox.bottom)
+                                        } else null
+                                    }
+                                    found += Detection(timeMs, value, clipped.left, clipped.top, clipped.right, clipped.bottom, bitmap.width, bitmap.height, glyphBoxes)
                                 }
                             }
                         }
@@ -65,7 +77,7 @@ class FrameTextScanner(private val context: Context) {
             }
             onProgress(100, "Đã quét $sampled khung hình")
             val tracks = TextRegionTracker.group(found.map { d ->
-                TextRegionTracker.Observation(d.timeMs, d.text, d.left, d.top, d.right, d.bottom, d.frameWidth, d.frameHeight)
+                TextRegionTracker.Observation(d.timeMs, d.text, d.left, d.top, d.right, d.bottom, d.frameWidth, d.frameHeight, d.glyphBoxes)
             }, maxGapMs = max(3_600L, stepMs * 2))
             return ScanResult(durationMs, sampled, found, tracks, writeReport(durationMs, sampled, found, tracks))
         } finally {
@@ -88,6 +100,12 @@ class FrameTextScanner(private val context: Context) {
                 .put("timeMs", d.timeMs).put("text", d.text)
                 .put("left", d.left).put("top", d.top).put("right", d.right).put("bottom", d.bottom)
                 .put("frameWidth", d.frameWidth).put("frameHeight", d.frameHeight)
+                .put("glyphBoxes", JSONArray().also { glyphs ->
+                    d.glyphBoxes.forEach { glyph ->
+                        glyphs.put(JSONObject().put("left", glyph.left).put("top", glyph.top)
+                            .put("right", glyph.right).put("bottom", glyph.bottom))
+                    }
+                })
                 .put("normalized", JSONObject()
                     .put("left", d.left.toDouble() / d.frameWidth)
                     .put("top", d.top.toDouble() / d.frameHeight)
@@ -103,7 +121,13 @@ class FrameTextScanner(private val context: Context) {
                     .put("timeMs", sample.timeMs).put("text", sample.text)
                     .put("left", sample.left).put("top", sample.top)
                     .put("right", sample.right).put("bottom", sample.bottom)
-                    .put("frameWidth", sample.frameWidth).put("frameHeight", sample.frameHeight))
+                    .put("frameWidth", sample.frameWidth).put("frameHeight", sample.frameHeight)
+                    .put("glyphBoxes", JSONArray().also { glyphs ->
+                        sample.glyphBoxes.forEach { glyph ->
+                            glyphs.put(JSONObject().put("left", glyph.left).put("top", glyph.top)
+                                .put("right", glyph.right).put("bottom", glyph.bottom))
+                        }
+                    }))
             }
             trackArray.put(JSONObject()
                 .put("id", track.id).put("text", track.text)
