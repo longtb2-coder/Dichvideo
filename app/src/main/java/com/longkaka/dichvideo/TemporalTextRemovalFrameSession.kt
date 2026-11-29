@@ -35,13 +35,17 @@ class TemporalTextRemovalFrameSession(private val engine: LaMaInpaintingEngine) 
         require(timeline.boxes.isNotEmpty()) {
             "Không có nét chữ OCR đáng tin cậy tại mốc ${timeMs} ms; bỏ qua khung hình thay vì xóa nhầm."
         }
-        return process(frame, timeline.boxes).copy(
+        return process(frame, timeline.boxes, timeline.manualStrokes).copy(
             activeTrackIds = timeline.activeTrackIds,
             interpolatedTracks = timeline.interpolatedTracks
         )
     }
 
-    fun process(frame: Bitmap, glyphBoxes: List<TextGlyphBox>): FrameResult {
+    fun process(
+        frame: Bitmap,
+        glyphBoxes: List<TextGlyphBox>,
+        manualStrokes: List<ManualGlyphMaskRasterizer.Stroke> = emptyList()
+    ): FrameResult {
         require(!frame.isRecycled) { "Khung hình đầu vào đã được giải phóng." }
         require(glyphBoxes.isNotEmpty()) {
             "Khung hình này không có dữ liệu nét chữ OCR; không tự xóa cả vùng chữ nhật."
@@ -50,7 +54,20 @@ class TemporalTextRemovalFrameSession(private val engine: LaMaInpaintingEngine) 
         val height = frame.height
         val source = IntArray(width * height)
         frame.getPixels(source, 0, width, 0, 0, width, height)
-        val matte = GlyphPixelMaskBuilder.build(width, height, source, glyphBoxes)
+        val automaticMatte = runCatching {
+            GlyphPixelMaskBuilder.build(width, height, source, glyphBoxes)
+        }.getOrNull()
+        require(automaticMatte != null || manualStrokes.isNotEmpty()) {
+            "Không tách được nét chữ khỏi nền và không có nét cọ thủ công; bỏ qua khung hình."
+        }
+        val baseMask = automaticMatte?.mask ?: BooleanArray(width * height)
+        val finalMask = ManualGlyphMaskRasterizer.apply(
+            width, height, baseMask, manualStrokes, glyphBoxes
+        )
+        val selectedPixels = finalMask.count { it }
+        val matte = GlyphPixelMaskBuilder.Result(
+            finalMask, selectedPixels, selectedPixels.toFloat() / (width.toLong() * height).toFloat()
+        )
         val maskBitmap = GlyphPixelMaskBuilder.toBitmap(width, height, matte)
         val rawRepair = try {
             engine.inpaint(frame, maskBitmap)
