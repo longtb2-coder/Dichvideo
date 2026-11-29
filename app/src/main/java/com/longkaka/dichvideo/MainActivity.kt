@@ -346,7 +346,8 @@ class MainActivity : AppCompatActivity() {
         addAction("06   CHỈNH SỬA KHUNG & VỊ TRÍ DỊCH", { openLatestOcrReview() })
         addAction("07   QUÉT VÀ DỊCH CHỮ TRÊN HÌNH", { startOcrTranslate() })
         addAction("08   XUẤT VIDEO PHỤ ĐỀ ĐÃ DỊCH", { startSubtitleExport() })
-        addAction("09   XUẤT PHỤ ĐỀ LỜI THOẠI TIẾNG VIỆT", { startDialogueSubtitleExport() })
+        addAction("09   TẠO GIỌNG VIE NEU THEO TỪNG CÂU", { startDialogueTts() })
+        addAction("10   XUẤT PHỤ ĐỀ LỜI THOẠI TIẾNG VIỆT", { startDialogueSubtitleExport() })
         addAction("QUÉT OCR HÀNG LOẠT NHIỀU TẬP", { batchScanPicker.launch(arrayOf("video/*")) })
         scanResultText = TextView(this).apply {
             text = "Tiến độ và kết quả tác vụ sẽ hiển thị tại đây."
@@ -356,7 +357,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, dp(12), 0, dp(8))
         }
         screenRoot.addView(scanResultText, matchWrap())
-        addSectionNote("Nhận dạng lời thoại SenseVoice và dịch Trung–Việt đang được tích hợp. Bản xuất phụ đề lời thoại hiện giữ tiếng gốc; VieNeu Turbo, phối âm và xóa chữ bằng phục hồi nền chưa được bật cho đến khi kiểm thử đạt yêu cầu.")
+        addSectionNote("Sau khi nhận dạng và dịch lời thoại, có thể tạo WAV VieNeu riêng cho từng câu. Phần ghép âm thanh vào video vẫn phải qua kiểm thử thực tế trước khi coi là hoàn thành.")
         addBackButton()
     }
 
@@ -689,6 +690,10 @@ class MainActivity : AppCompatActivity() {
                         prefs.apply()
                     }
                     val outputPath = info.outputData.getString("output_path")
+                    info.outputData.getString("tts_manifest_path")?.let { path ->
+                        getSharedPreferences("dichvideo", MODE_PRIVATE).edit()
+                            .putString("latest_tts_manifest_path", path).apply()
+                    }
                     if (info.outputData.getString("job_action") == MediaJobWorker.ACTION_TTS_SAMPLE && !outputPath.isNullOrBlank()) {
                         ttsPreviewPath = outputPath
                         status.text = "Đã tạo giọng đọc thử. Bấm NGHE GIỌNG ĐỌC MẪU VỪA TẠO để nghe."
@@ -771,6 +776,20 @@ class MainActivity : AppCompatActivity() {
             Data.Builder().putString(MediaJobWorker.KEY_ACTION, MediaJobWorker.ACTION_ASR_TRANSLATE_DIALOGUE)
                 .putString(MediaJobWorker.KEY_URI, uri.toString()).build(),
             "Đã đưa nhận dạng và dịch lời thoại vào hàng đợi nền. Tác vụ sẽ tải mô hình nếu điện thoại chưa có."
+        )
+    }
+
+    private fun startDialogueTts() {
+        val timelinePath = getSharedPreferences("dichvideo", MODE_PRIVATE)
+            .getString("latest_dialogue_timeline_path", null)
+        if (timelinePath.isNullOrBlank() || !java.io.File(timelinePath).isFile) {
+            status.text = "Chưa có timeline lời thoại. Hãy chạy bước nhận dạng + dịch lời thoại trước."
+            return
+        }
+        enqueueBackgroundJob(
+            Data.Builder().putString(MediaJobWorker.KEY_ACTION, MediaJobWorker.ACTION_TTS_DIALOGUE)
+                .putString(MediaJobWorker.KEY_TIMELINE_PATH, timelinePath).build(),
+            "Đã đưa tạo giọng VieNeu theo từng câu vào hàng đợi nền."
         )
     }
 
