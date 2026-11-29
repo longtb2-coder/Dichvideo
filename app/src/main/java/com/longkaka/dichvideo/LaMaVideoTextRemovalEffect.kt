@@ -81,7 +81,7 @@ class LaMaVideoTextRemovalEffect(
                             session.resetTemporalHistory()
                             if (!future.set(source)) source.recycle()
                         } else {
-                            val repaired = session.process(source, timeline.boxes).bitmap
+                            val repaired = session.process(source, timeline.boxes, timeline.manualStrokes).bitmap
                             source.recycle()
                             if (!future.set(repaired)) repaired.recycle()
                         }
