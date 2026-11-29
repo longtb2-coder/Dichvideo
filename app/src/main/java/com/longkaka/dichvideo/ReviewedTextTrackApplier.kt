@@ -68,7 +68,29 @@ object ReviewedTextTrackApplier {
                 track.samples.filter { it.timeMs in startMs..endMs }
             }
             if (samples.isEmpty()) return@mapNotNull null
-            track.copy(firstSeenMs = startMs, lastSeenMs = endMs, samples = samples)
+            val strokesJson = decision.optJSONArray("maskStrokes")
+            val strokes = mutableListOf<ManualGlyphMaskRasterizer.Stroke>()
+            if (strokesJson != null) {
+                for (strokeIndex in 0 until strokesJson.length()) {
+                    val stroke = strokesJson.optJSONObject(strokeIndex) ?: continue
+                    val pointsJson = stroke.optJSONArray("points") ?: continue
+                    val points = mutableListOf<ManualGlyphMaskRasterizer.Point>()
+                    for (pointIndex in 0 until pointsJson.length()) {
+                        val point = pointsJson.optJSONObject(pointIndex) ?: continue
+                        val x = point.optDouble("x", Double.NaN)
+                        val y = point.optDouble("y", Double.NaN)
+                        if (!x.isFinite() || !y.isFinite() || x !in 0.0..1.0 || y !in 0.0..1.0) continue
+                        points += ManualGlyphMaskRasterizer.Point(x.toFloat(), y.toFloat())
+                    }
+                    if (points.isNotEmpty()) {
+                        val brushWidth = stroke.optDouble("width", 0.012).toFloat()
+                        if (brushWidth.isFinite()) strokes += ManualGlyphMaskRasterizer.Stroke(
+                            stroke.optBoolean("erase", false), brushWidth.coerceIn(0.001f, 0.15f), points
+                        )
+                    }
+                }
+            }
+            track.copy(firstSeenMs = startMs, lastSeenMs = endMs, samples = samples, maskStrokes = strokes)
         }
     }
 }
