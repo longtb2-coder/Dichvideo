@@ -20,6 +20,14 @@ android {
 
     buildFeatures { buildConfig = true }
 
+    // sherpa-onnx v1.13.5 and LaMa must share the exact same ONNX Runtime.
+    // Both AARs contribute the same native path, so package one copy only.
+    packaging {
+        jniLibs {
+            pickFirsts += "lib/arm64-v8a/libonnxruntime.so"
+        }
+    }
+
     signingConfigs {
         create("release") {
             if (!signingStorePath.isNullOrBlank()) {
@@ -58,7 +66,7 @@ dependencies {
     // Offline Chinese speech recognition (SenseVoice) via sherpa-onnx Android JNI.
     implementation("com.github.k2-fsa.sherpa-onnx:sherpa-onnx:v1.13.5")
     // On-device LaMa inpainting for pixel-level background reconstruction.
-    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.24.3")
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.27.1")
     // On-device Chinese OCR; no API key or per-request cloud fee.
     implementation("com.google.mlkit:text-recognition-chinese:16.0.1")
     // On-device Chinese-to-Vietnamese translation; downloads language models on demand.
