@@ -19,7 +19,8 @@ object TextRegionTracker {
         val right: Int,
         val bottom: Int,
         val frameWidth: Int,
-        val frameHeight: Int
+        val frameHeight: Int,
+        val glyphBoxes: List<TextGlyphBox> = emptyList()
     )
 
     data class Sample(
@@ -30,7 +31,8 @@ object TextRegionTracker {
         val right: Int,
         val bottom: Int,
         val frameWidth: Int,
-        val frameHeight: Int
+        val frameHeight: Int,
+        val glyphBoxes: List<TextGlyphBox> = emptyList()
     )
 
     data class Track(
@@ -58,7 +60,7 @@ object TextRegionTracker {
             val sample = Sample(
                 observation.timeMs, observation.text.trim(),
                 observation.left, observation.top, observation.right, observation.bottom,
-                observation.frameWidth, observation.frameHeight
+                observation.frameWidth, observation.frameHeight, observation.glyphBoxes
             )
             val candidate = tracks
                 .filter { it.last.timeMs < observation.timeMs && observation.timeMs - it.last.timeMs <= maxGapMs }
