@@ -69,6 +69,15 @@ class MainActivity : AppCompatActivity() {
     private val notificationPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (!granted) status.text = "Bạn đã từ chối thông báo. Tác vụ nền vẫn được hệ thống quản lý, nhưng tiến độ có thể không hiện trên thanh thông báo."
     }
+    private val musicPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
+            getSharedPreferences("dichvideo", MODE_PRIVATE).edit()
+                .putString("background_music_uri", uri.toString()).apply()
+            status.text = "Đã chọn nhạc nền: ${getVideoDisplayName(uri)}"
+            showVoiceSubtitleSettings()
+        }
+    }
     private val videoPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
@@ -348,6 +357,7 @@ class MainActivity : AppCompatActivity() {
         addAction("08   XUẤT VIDEO PHỤ ĐỀ ĐÃ DỊCH", { startSubtitleExport() })
         addAction("09   TẠO GIỌNG VIE NEU THEO TỪNG CÂU", { startDialogueTts() })
         addAction("10   XUẤT PHỤ ĐỀ LỜI THOẠI TIẾNG VIỆT", { startDialogueSubtitleExport() })
+        addAction("11   XUẤT VIDEO HOÀN CHỈNH (GIỌNG + ÂM THANH + NHẠC)", { startDialogueFullExport() })
         addAction("QUÉT OCR HÀNG LOẠT NHIỀU TẬP", { batchScanPicker.launch(arrayOf("video/*")) })
         scanResultText = TextView(this).apply {
             text = "Tiến độ và kết quả tác vụ sẽ hiển thị tại đây."
@@ -357,7 +367,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, dp(12), 0, dp(8))
         }
         screenRoot.addView(scanResultText, matchWrap())
-        addSectionNote("Sau khi nhận dạng và dịch lời thoại, có thể tạo WAV VieNeu riêng cho từng câu. Phần ghép âm thanh vào video vẫn phải qua kiểm thử thực tế trước khi coi là hoàn thành.")
+        addSectionNote("Quy trình hoàn chỉnh: tạo WAV VieNeu theo từng câu, căn tốc độ, trộn tiếng gốc và nhạc nền tùy chọn, rồi ghép phụ đề vào video. Chỉ xác nhận hoàn tất khi MP4 đầu ra vượt qua kiểm tra.")
         addBackButton()
     }
 
@@ -391,6 +401,16 @@ class MainActivity : AppCompatActivity() {
         addAction("NGHE GIỌNG ĐỌC MẪU VỪA TẠO", { playTtsPreview() })
         addAction("CHỌN KIỂU PHỤ ĐỀ", { chooseSubtitleMode(settings.subtitleMode) })
         addAction("ĐIỀU CHỈNH ÂM LƯỢNG", { showVoiceSubtitleVolumes(settings) })
+        val selectedMusic = getSharedPreferences("dichvideo", MODE_PRIVATE).getString("background_music_uri", null)
+        addAction(if (selectedMusic.isNullOrBlank()) "CHỌN NHẠC NỀN (TÙY CHỌN)" else "ĐỔI NHẠC NỀN ĐÃ CHỌN", {
+            musicPicker.launch(arrayOf("audio/*"))
+        })
+        if (!selectedMusic.isNullOrBlank()) {
+            addAction("BỎ CHỌN NHẠC NỀN", {
+                getSharedPreferences("dichvideo", MODE_PRIVATE).edit().remove("background_music_uri").apply()
+                showVoiceSubtitleSettings()
+            })
+        }
         addSectionNote("Giọng mẫu dùng VieNeu Turbo BF16 chạy trực tiếp trên điện thoại, không cần API trả phí. Lần đầu cần tải mô hình khoảng 292 MB, từ điển SEA-G2P và gói giọng Minh Quân. Việc tạo WAV theo từng câu và phối âm sẽ được kiểm tra riêng trước khi bật xuất video hoàn chỉnh.")
         addAction("← Quay lại Dịch video", { showTranslateModule() })
     }
@@ -790,6 +810,36 @@ class MainActivity : AppCompatActivity() {
             Data.Builder().putString(MediaJobWorker.KEY_ACTION, MediaJobWorker.ACTION_TTS_DIALOGUE)
                 .putString(MediaJobWorker.KEY_TIMELINE_PATH, timelinePath).build(),
             "Đã đưa tạo giọng VieNeu theo từng câu vào hàng đợi nền."
+        )
+    }
+
+    private fun startDialogueFullExport() {
+        val uri = currentVideoUri ?: importedVideos.firstOrNull()
+        val prefs = getSharedPreferences("dichvideo", MODE_PRIVATE)
+        val timelinePath = prefs.getString("latest_dialogue_timeline_path", null)
+        val ttsManifestPath = prefs.getString("latest_tts_manifest_path", null)
+        if (uri == null) {
+            status.text = "Trước tiên hãy nhập video cần xuất."
+            return
+        }
+        if (timelinePath.isNullOrBlank() || !java.io.File(timelinePath).isFile) {
+            status.text = "Chưa có timeline phụ đề. Hãy nhận dạng và dịch lời thoại trước."
+            return
+        }
+        if (ttsManifestPath.isNullOrBlank() || !java.io.File(ttsManifestPath).isFile) {
+            status.text = "Chưa có WAV VieNeu theo từng câu. Hãy chạy bước 09 trước."
+            return
+        }
+        val musicUri = prefs.getString("background_music_uri", null)
+        val data = Data.Builder()
+            .putString(MediaJobWorker.KEY_ACTION, MediaJobWorker.ACTION_EXPORT_FULL_DIALOGUE)
+            .putString(MediaJobWorker.KEY_URI, uri.toString())
+            .putString(MediaJobWorker.KEY_TIMELINE_PATH, timelinePath)
+            .putString(MediaJobWorker.KEY_TTS_MANIFEST_PATH, ttsManifestPath)
+        if (!musicUri.isNullOrBlank()) data.putString(MediaJobWorker.KEY_MUSIC_URI, musicUri)
+        enqueueBackgroundJob(
+            data.build(),
+            "Đã đưa xuất video hoàn chỉnh vào hàng đợi: phụ đề, giọng VieNeu, tiếng gốc và nhạc nền nếu đã chọn."
         )
     }
 
