@@ -30,6 +30,7 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
                 ACTION_ASR_TRANSLATE_DIALOGUE -> runAsrAndTranslateDialogue()
                 ACTION_TTS_SAMPLE -> runTtsSample()
                 ACTION_TTS_DIALOGUE -> runDialogueTts()
+                ACTION_EXPORT_FULL_DIALOGUE -> runDialogueFullExport()
                 ACTION_EXPORT_SUBTITLES -> runSubtitleExport()
                 ACTION_SPLIT -> runSplit()
                 ACTION_MERGE -> runMerge(readUriStrings())
@@ -276,6 +277,37 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
             .putLong("audio_duration_ms", totalAudioMs).build()
     }
 
+    private fun runDialogueFullExport(): Data {
+        val uri = inputData.getString(KEY_URI)?.let(Uri::parse) ?: error("Thiếu video nguồn.")
+        val timelinePath = inputData.getString(KEY_TIMELINE_PATH)?.takeIf { it.isNotBlank() }
+            ?: error("Thiếu timeline phụ đề.")
+        val ttsPath = inputData.getString(KEY_TTS_MANIFEST_PATH)?.takeIf { it.isNotBlank() }
+            ?: error("Chưa có danh sách WAV VieNeu theo từng câu.")
+        val musicUri = inputData.getString(KEY_MUSIC_URI)?.takeIf { it.isNotBlank() }?.let(Uri::parse)
+        val settings = VoiceSubtitleSettingsStore.load(applicationContext)
+        val result = DialogueVideoCompositionExporter(applicationContext).export(
+            sourceUri = uri,
+            timelineFile = File(timelinePath),
+            ttsManifestFile = File(ttsPath),
+            mode = settings.subtitleMode,
+            originalAudioPercent = settings.originalAudioPercent,
+            voicePercent = settings.vietnameseVoicePercent,
+            musicPercent = settings.backgroundMusicPercent,
+            musicUri = musicUri
+        ) { percent, message ->
+            setProgressAsync(Data.Builder().putInt("progress", percent).putString("message", message).build())
+            setForegroundAsync(foregroundInfo("$percent% • $message"))
+        }
+        val message = "Đã xuất video hoàn chỉnh: hình ảnh + phụ đề + ${result.voiceCount} câu giọng VieNeu" +
+            (if (result.hasAudio) " + âm thanh phối trộn" else "") + " • ${result.durationMs} ms."
+        return Data.Builder().putString("job_action", ACTION_EXPORT_FULL_DIALOGUE)
+            .putString("message", message)
+            .putString("output_path", result.file.absolutePath)
+            .putLong("output_duration_ms", result.durationMs)
+            .putBoolean("output_has_audio", result.hasAudio)
+            .putInt("voice_count", result.voiceCount).build()
+    }
+
     private fun runSubtitleExport(): Data {
         val uri = inputData.getString(KEY_URI)?.let(Uri::parse) ?: error("Thiếu video nguồn.")
         val timelinePath = inputData.getString(KEY_TIMELINE_PATH)?.takeIf { it.isNotBlank() }
@@ -339,10 +371,13 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
         const val KEY_END_MS = "end_ms"
         const val KEY_TIMELINE_PATH = "timeline_path"
         const val KEY_SUBTITLE_MODE = "subtitle_mode"
+        const val KEY_TTS_MANIFEST_PATH = "tts_manifest_path"
+        const val KEY_MUSIC_URI = "music_uri"
         const val ACTION_OCR_BATCH = "ocr_batch"
         const val ACTION_OCR_TRANSLATE = "ocr_translate"
         const val ACTION_TTS_SAMPLE = "tts_sample"
         const val ACTION_TTS_DIALOGUE = "tts_dialogue"
+        const val ACTION_EXPORT_FULL_DIALOGUE = "export_full_dialogue"
         const val ACTION_DOWNLOAD_ASR_MODEL = "download_asr_model"
         const val ACTION_ASR_TRANSLATE_DIALOGUE = "asr_translate_dialogue"
         const val ACTION_SPLIT = "split"
