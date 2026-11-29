@@ -24,6 +24,7 @@ import androidx.media3.transformer.Effects
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.Transformer
+import androidx.media3.transformer.ProgressHolder
 import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.CountDownLatch
@@ -130,6 +131,20 @@ class DialogueVideoCompositionExporter(private val context: Context) {
         val failure = AtomicReference<Throwable?>(null)
         val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
         val transformerRef = AtomicReference<Transformer?>(null)
+        val progressPoller = object : Runnable {
+            override fun run() {
+                val transformer = transformerRef.get() ?: return
+                val holder = ProgressHolder()
+                val state = transformer.getProgress(holder)
+                if (state == Transformer.PROGRESS_STATE_AVAILABLE) {
+                    val percent = (5 + holder.progress * 87 / 100).coerceIn(5, 92)
+                    progress(percent, "Đang xuất video và phối âm: ${holder.progress}%")
+                }
+                if (state != Transformer.PROGRESS_STATE_NOT_STARTED) {
+                    mainHandler.postDelayed(this, 500L)
+                }
+            }
+        }
         try {
             progress(5, "Đang dựng video, phụ đề và các lớp âm thanh…")
             mainHandler.post {
@@ -146,6 +161,7 @@ class DialogueVideoCompositionExporter(private val context: Context) {
                         }).build()
                     transformerRef.set(transformer)
                     transformer.start(composition, output.absolutePath)
+                    mainHandler.postDelayed(progressPoller, 500L)
                 } catch (e: Exception) {
                     failure.set(e)
                     latch.countDown()
@@ -166,6 +182,7 @@ class DialogueVideoCompositionExporter(private val context: Context) {
         } finally {
             val cleanup = CountDownLatch(1)
             mainHandler.post {
+                mainHandler.removeCallbacks(progressPoller)
                 try { transformerRef.get()?.removeAllListeners() } finally {
                     overlay.release()
                     cleanup.countDown()
