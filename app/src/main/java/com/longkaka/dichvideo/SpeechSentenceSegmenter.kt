@@ -13,13 +13,8 @@ object SpeechSentenceSegmenter {
 
     fun split(transcript: SenseVoiceTranscript, windowOffsetMs: Long = 0L): List<RawSpeechSentence> {
         val tokens = transcript.tokens
-        if (tokens.isEmpty()) {
-            val text = transcript.text.trim()
-            return if (text.isEmpty()) emptyList() else listOf(
-                RawSpeechSentence(UUID.randomUUID().toString(), windowOffsetMs,
-                    windowOffsetMs + 2500L, text)
-            )
-        }
+        // Without token timestamps we cannot place subtitles accurately; never invent timing.
+        if (tokens.isEmpty()) return emptyList()
         val result = mutableListOf<RawSpeechSentence>()
         val current = StringBuilder()
         var sentenceStart = -1L
