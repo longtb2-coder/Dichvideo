@@ -370,7 +370,7 @@ class MainActivity : AppCompatActivity() {
         }
         screenRoot.addView(summary, matchWrap())
         addAction("CHỌN CÁCH ĐỌC", { chooseVoiceMode(settings.voiceMode) })
-        addAction("CÀI / TẢI GIỌNG TIẾNG VIỆT", {
+        addAction("CÀI GIỌNG HỆ THỐNG DỰ PHÒNG", {
             status.text = "Mở cài đặt giọng đọc Android. Chọn bộ đọc tiếng Việt và tải giọng ngoại tuyến nếu thiết bị hỗ trợ."
             try {
                 startActivity(Intent("com.android.settings.TTS_SETTINGS"))
@@ -378,7 +378,7 @@ class MainActivity : AppCompatActivity() {
                 status.text = "Thiết bị không mở được trang cài giọng đọc. Hãy vào Cài đặt Android → Trợ năng hoặc Ngôn ngữ & nhập liệu → Đầu ra chuyển văn bản thành giọng nói."
             }
         })
-        addAction("TẠO GIỌNG ĐỌC THỬ", {
+        addAction("TẠO GIỌNG ĐỌC THỬ (GIỌNG ANDROID)", {
             enqueueBackgroundJob(
                 Data.Builder().putString(MediaJobWorker.KEY_ACTION, MediaJobWorker.ACTION_TTS_SAMPLE).build(),
                 "Đã đưa tác vụ tạo giọng đọc thử vào hàng đợi nền."
