@@ -704,6 +704,7 @@ class MainActivity : AppCompatActivity() {
                         val prefs = getSharedPreferences("dichvideo", MODE_PRIVATE).edit()
                         if (info.outputData.getString("job_action") == MediaJobWorker.ACTION_ASR_TRANSLATE_DIALOGUE) {
                             prefs.putString("latest_dialogue_timeline_path", timeline)
+                            prefs.putString("latest_dialogue_source_uri", info.outputData.getString("source_uri"))
                         } else {
                             prefs.putString("latest_timeline_path", timeline)
                         }
@@ -712,7 +713,9 @@ class MainActivity : AppCompatActivity() {
                     val outputPath = info.outputData.getString("output_path")
                     info.outputData.getString("tts_manifest_path")?.let { path ->
                         getSharedPreferences("dichvideo", MODE_PRIVATE).edit()
-                            .putString("latest_tts_manifest_path", path).apply()
+                            .putString("latest_tts_manifest_path", path)
+                            .putString("latest_tts_source_timeline_path", info.outputData.getString("source_timeline_path"))
+                            .apply()
                     }
                     if (info.outputData.getString("job_action") == MediaJobWorker.ACTION_TTS_SAMPLE && !outputPath.isNullOrBlank()) {
                         ttsPreviewPath = outputPath
@@ -814,10 +817,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startDialogueFullExport() {
-        val uri = currentVideoUri ?: importedVideos.firstOrNull()
         val prefs = getSharedPreferences("dichvideo", MODE_PRIVATE)
         val timelinePath = prefs.getString("latest_dialogue_timeline_path", null)
+        val uri = prefs.getString("latest_dialogue_source_uri", null)?.let(Uri::parse)
+            ?: currentVideoUri ?: importedVideos.firstOrNull()
         val ttsManifestPath = prefs.getString("latest_tts_manifest_path", null)
+        val ttsSourceTimeline = prefs.getString("latest_tts_source_timeline_path", null)
         if (uri == null) {
             status.text = "Trước tiên hãy nhập video cần xuất."
             return
@@ -826,8 +831,9 @@ class MainActivity : AppCompatActivity() {
             status.text = "Chưa có timeline phụ đề. Hãy nhận dạng và dịch lời thoại trước."
             return
         }
-        if (ttsManifestPath.isNullOrBlank() || !java.io.File(ttsManifestPath).isFile) {
-            status.text = "Chưa có WAV VieNeu theo từng câu. Hãy chạy bước 09 trước."
+        if (ttsManifestPath.isNullOrBlank() || !java.io.File(ttsManifestPath).isFile ||
+            ttsSourceTimeline != timelinePath) {
+            status.text = "WAV VieNeu chưa được tạo từ timeline hiện tại. Hãy chạy bước 09 lại trước."
             return
         }
         val musicUri = prefs.getString("background_music_uri", null)
