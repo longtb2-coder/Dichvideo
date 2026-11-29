@@ -94,3 +94,20 @@ Khi người dùng mở cuộc trò chuyện mới và nói tiếp tục DICHVID
 3. Tiếp tục từ mục 7, không hỏi người dùng kể lại yêu cầu cũ.
 4. Sau mỗi thay đổi đáng kể, cập nhật file này bằng commit mới; ghi rõ commit, CI, lỗi còn lại và bằng chứng kiểm thử.
 5. Không lặp lại các báo cáo tiến độ nhỏ không có sản phẩm; không nói đang chạy nền khi chưa có hành động thực tế.
+
+
+## 9. Thay đổi mã nguồn mới ngày 29/11/2026 — đang chờ CI
+
+Đã có commit mới trên `main`:
+- `2b4b7b5`: thêm `ReviewedTextTrackApplier.kt`.
+- `00fcf7c`: thêm kiểm thử `ReviewedTextTrackApplierTest.kt`.
+- `7521ce7`: sửa `MediaJobWorker.kt` để dùng bộ áp dụng duyệt mới khi xuất.
+
+Mục tiêu sửa lỗi cụ thể:
+- Trước thay đổi: luồng xuất chỉ lọc track theo `approved=true`, bỏ qua thời gian bắt đầu/kết thúc và các khung tọa độ `temporalBoxTrack` mà người dùng đã chỉnh trong màn hình duyệt.
+- Sau thay đổi: track bị từ chối bị loại; track được duyệt sẽ dùng khoảng thời gian và các khung tọa độ chuẩn hóa đã lưu làm cửa sổ OCR cho từng mốc xử lý.
+- Có ba kiểm thử mới: loại track bị từ chối; áp dụng thời gian/toạ độ keyframe; từ chối tọa độ không hợp lệ.
+
+Giới hạn còn lại:
+- Nét cọ `maskStrokes` vẫn chưa được chuyển thành mặt nạ pixel đưa vào LaMa. Thay đổi này mới nối lựa chọn duyệt, thời gian và khung vùng; không được tuyên bố đã hoàn thành xóa theo nét cọ.
+- Kết quả CI và kiểm thử của commit mới cần được kiểm tra trước khi xác nhận phần sửa này hoạt động.
