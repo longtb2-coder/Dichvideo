@@ -184,6 +184,7 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
         val message = "Đã nhận dạng và dịch ${translated.size} câu thoại. Timeline: ${timeline.absolutePath}. Giọng đọc VieNeu Turbo và phối âm chưa được ghép ở bước này."
         setProgressAsync(Data.Builder().putInt("progress", 100).putString("message", message).build())
         return Data.Builder().putString("message", message).putString("timeline_path", timeline.absolutePath)
+            .putString("source_uri", uri.toString())
             .putInt("segment_count", translated.size).putString("job_action", ACTION_ASR_TRANSLATE_DIALOGUE).build()
     }
 
@@ -263,6 +264,7 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
         manifest.writeText(JSONObject()
             .put("schemaVersion", 1)
             .put("engine", "VieNeu Turbo BF16 + SEA-G2P")
+            .put("sourceTimelinePath", timelineFile.absolutePath)
             .put("sampleRate", 48000)
             .put("segmentCount", segments.size)
             .put("totalAudioMs", totalAudioMs)
@@ -272,6 +274,7 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
         return Data.Builder().putString("message", message)
             .putString("job_action", ACTION_TTS_DIALOGUE)
             .putString("tts_manifest_path", manifest.absolutePath)
+            .putString("source_timeline_path", timelineFile.absolutePath)
             .putString("output_path", outputDirectory.absolutePath)
             .putInt("segment_count", wavFiles.size)
             .putLong("audio_duration_ms", totalAudioMs).build()
