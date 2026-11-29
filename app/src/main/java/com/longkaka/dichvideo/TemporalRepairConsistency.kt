@@ -45,13 +45,108 @@ object TemporalRepairConsistency {
 
         val output = currentRepaired.copyOf()
         var blended = 0
-        for (i in 0 until size) {
-            if (!currentMask[i] || !previousMask[i]) continue
-            if (channelDifference(currentSource[i], previousSource[i]) > maxLocalChannelDifference) continue
-            output[i] = blend(currentRepaired[i], previousRepaired[i], previousWeight)
-            blended++
+        // Estimate small local camera/object motion from unmasked background
+        // pixels, then sample the previous repair at the corresponding position.
+        // If a block has too little background texture, use zero motion and keep
+        // the strict same-pixel color check as the safe fallback.
+        for (blockTop in 0 until height step MOTION_BLOCK_SIZE) {
+            for (blockLeft in 0 until width step MOTION_BLOCK_SIZE) {
+                val blockRight = minOf(width, blockLeft + MOTION_BLOCK_SIZE)
+                val blockBottom = minOf(height, blockTop + MOTION_BLOCK_SIZE)
+                var hasCurrentMask = false
+                loop@ for (y in blockTop until blockBottom) {
+                    for (x in blockLeft until blockRight) {
+                        if (currentMask[y * width + x]) {
+                            hasCurrentMask = true
+                            break@loop
+                        }
+                    }
+                }
+                if (!hasCurrentMask) continue
+
+                val motion = estimateBlockMotion(
+                    width, height, blockLeft, blockTop, blockRight, blockBottom,
+                    currentSource, previousSource, currentMask, previousMask
+                )
+                for (y in blockTop until blockBottom) {
+                    for (x in blockLeft until blockRight) {
+                        val currentIndex = y * width + x
+                        if (!currentMask[currentIndex]) continue
+                        val previousX = x + motion.dx
+                        val previousY = y + motion.dy
+                        if (previousX !in 0 until width || previousY !in 0 until height) continue
+                        val previousIndex = previousY * width + previousX
+                        if (!previousMask[previousIndex]) continue
+                        if (channelDifference(currentSource[currentIndex], previousSource[previousIndex]) >
+                            maxLocalChannelDifference) continue
+                        output[currentIndex] = blend(
+                            currentRepaired[currentIndex], previousRepaired[previousIndex], previousWeight
+                        )
+                        blended++
+                    }
+                }
+            }
         }
         return Result(output, false, blended)
+    }
+
+    private data class Motion(val dx: Int, val dy: Int)
+
+    /**
+     * Block matching is intentionally bounded and conservative: it searches only
+     * a small neighborhood and compares unmasked background samples. It is not
+     * optical flow; uncertain/textureless blocks fall back to zero displacement.
+     */
+    private fun estimateBlockMotion(
+        width: Int,
+        height: Int,
+        left: Int,
+        top: Int,
+        right: Int,
+        bottom: Int,
+        currentSource: IntArray,
+        previousSource: IntArray,
+        currentMask: BooleanArray,
+        previousMask: BooleanArray
+    ): Motion {
+        fun errorFor(dx: Int, dy: Int): Double? {
+            var total = 0L
+            var samples = 0
+            for (y in top until bottom step MOTION_SAMPLE_STEP) {
+                val previousY = y + dy
+                if (previousY !in 0 until height) continue
+                for (x in left until right step MOTION_SAMPLE_STEP) {
+                    val currentIndex = y * width + x
+                    if (currentMask[currentIndex]) continue
+                    val previousX = x + dx
+                    if (previousX !in 0 until width) continue
+                    val previousIndex = previousY * width + previousX
+                    if (previousMask[previousIndex]) continue
+                    total += channelDifference(currentSource[currentIndex], previousSource[previousIndex])
+                    samples++
+                }
+            }
+            if (samples < MIN_MOTION_SAMPLES) return null
+            return total.toDouble() / samples.toDouble()
+        }
+
+        var bestDx = 0
+        var bestDy = 0
+        var bestError = errorFor(0, 0) ?: return Motion(0, 0)
+        for (dy in -MOTION_SEARCH_RADIUS..MOTION_SEARCH_RADIUS) {
+            for (dx in -MOTION_SEARCH_RADIUS..MOTION_SEARCH_RADIUS) {
+                if (dx == 0 && dy == 0) continue
+                val error = errorFor(dx, dy) ?: continue
+                // Keep zero motion on ties; this avoids arbitrary shifts on flat walls.
+                if (error < bestError - MOTION_IMPROVEMENT_MARGIN) {
+                    bestError = error
+                    bestDx = dx
+                    bestDy = dy
+                }
+            }
+        }
+        return if (bestError <= MAX_MOTION_MEAN_DIFFERENCE) Motion(bestDx, bestDy)
+        else Motion(0, 0)
     }
 
     private fun histogramDistance(a: IntArray, b: IntArray): Double {
@@ -132,6 +227,12 @@ object TemporalRepairConsistency {
             (component(16) shl 16) or (component(8) shl 8) or component(0)
     }
 
+    private const val MOTION_BLOCK_SIZE = 16
+    private const val MOTION_SAMPLE_STEP = 4
+    private const val MOTION_SEARCH_RADIUS = 8
+    private const val MIN_MOTION_SAMPLES = 4
+    private const val MAX_MOTION_MEAN_DIFFERENCE = 28.0
+    private const val MOTION_IMPROVEMENT_MARGIN = 0.5
     private const val HISTOGRAM_BINS = 16
     private const val HISTOGRAM_SAMPLES = 4096
     private const val SCENE_CUT_THRESHOLD = 0.42
