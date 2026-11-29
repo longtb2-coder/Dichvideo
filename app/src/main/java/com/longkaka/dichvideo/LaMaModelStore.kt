@@ -18,8 +18,7 @@ class LaMaModelStore(context: Context) {
     private val modelFile = File(modelDirectory, MODEL_NAME)
 
     fun ensureModel(onProgress: (Int, String) -> Unit = { _, _ -> }): File {
-        if (modelFile.isFile && modelFile.length() == MODEL_BYTES &&
-            sha256(modelFile).equals(MODEL_SHA256, ignoreCase = true)) {
+        if (isValidModel(modelFile)) {
             onProgress(100, "Mô hình phục hồi nền đã sẵn sàng.")
             return modelFile
         }
@@ -61,7 +60,7 @@ class LaMaModelStore(context: Context) {
             check(partial.length() == MODEL_BYTES) {
                 "Dung lượng mô hình không đúng: ${partial.length()} byte."
             }
-            check(sha256(partial).equals(MODEL_SHA256, ignoreCase = true)) {
+            check(isValidModel(partial)) {
                 "Mã kiểm tra SHA-256 của mô hình không khớp; đã hủy tệp tải."
             }
             check(partial.renameTo(modelFile)) { "Không thể lưu mô hình vào bộ nhớ ứng dụng." }
