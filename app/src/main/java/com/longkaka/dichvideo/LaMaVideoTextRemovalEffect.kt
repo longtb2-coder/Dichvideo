@@ -13,6 +13,7 @@ import com.google.common.util.concurrent.SettableFuture
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Media3 CPU frame effect backed by the on-device LaMa model.
@@ -34,15 +35,24 @@ class LaMaVideoTextRemovalEffect(
     ) : ByteBufferGlEffect.Processor<Bitmap> {
         private val engine = LaMaInpaintingEngine(modelFile)
         private val session = TemporalTextRemovalFrameSession(engine)
+        private val released = AtomicBoolean(false)
+        private val resourcesClosed = AtomicBoolean(false)
         private val executor = Executors.newSingleThreadExecutor { runnable ->
-            Thread(runnable, "DICHVIDEO-LaMa-FrameRepair").apply { priority = Thread.NORM_PRIORITY - 1 }
+            Thread({
+                try {
+                    runnable.run()
+                } finally {
+                    // If release() times out while an inference is still running,
+                    // close ONNX resources only after the worker has really exited.
+                    closeResources()
+                }
+            }, "DICHVIDEO-LaMa-FrameRepair").apply { priority = Thread.NORM_PRIORITY - 1 }
         }
-        private var width = 0
-        private var height = 0
-        private var released = false
+        @Volatile private var width = 0
+        @Volatile private var height = 0
 
         override fun configure(inputWidth: Int, inputHeight: Int): Size {
-            check(!released) { "Bộ phục hồi khung hình đã được giải phóng." }
+            check(!released.get()) { "Bộ phục hồi khung hình đã được giải phóng." }
             require(inputWidth > 0 && inputHeight > 0)
             width = inputWidth
             height = inputHeight
@@ -69,11 +79,11 @@ class LaMaVideoTextRemovalEffect(
                         val timeline = TextRemovalTimeline.at(tracks, timeMs, width, height)
                         if (timeline.boxes.isEmpty()) {
                             session.resetTemporalHistory()
-                            future.set(source)
+                            if (!future.set(source)) source.recycle()
                         } else {
                             val repaired = session.process(source, timeline.boxes).bitmap
                             source.recycle()
-                            future.set(repaired)
+                            if (!future.set(repaired)) repaired.recycle()
                         }
                     } catch (error: Throwable) {
                         if (!source.isRecycled) source.recycle()
@@ -113,14 +123,29 @@ class LaMaVideoTextRemovalEffect(
         }
 
         override fun release() {
-            if (released) return
-            released = true
+            if (!released.compareAndSet(false, true)) return
             executor.shutdown()
-            if (!executor.awaitTermination(30, TimeUnit.SECONDS)) {
+            try {
+                if (!executor.awaitTermination(30, TimeUnit.SECONDS)) {
+                    executor.shutdownNow()
+                    executor.awaitTermination(30, TimeUnit.SECONDS)
+                }
+            } catch (_: InterruptedException) {
                 executor.shutdownNow()
+                Thread.currentThread().interrupt()
             }
-            session.close()
-            engine.close()
+            // When no worker was ever started (or it has already stopped), close
+            // here. Otherwise the worker's finally block closes after inference.
+            if (executor.isTerminated) closeResources()
+        }
+
+        private fun closeResources() {
+            if (!resourcesClosed.compareAndSet(false, true)) return
+            try {
+                session.close()
+            } finally {
+                engine.close()
+            }
         }
     }
 }
