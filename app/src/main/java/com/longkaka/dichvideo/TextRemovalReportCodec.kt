@@ -11,12 +11,12 @@ object TextRemovalReportCodec {
         val tracks = root.optJSONArray("tracks") ?: return emptyList()
         return (0 until tracks.length()).mapNotNull trackLoop@ { trackIndex ->
             val track = tracks.optJSONObject(trackIndex) ?: return@trackLoop null
-            val samplesJson = track.optJSONArray("samples") ?: return@sampleLoop null
+            val samplesJson = track.optJSONArray("samples") ?: return@trackLoop null
             val samples = (0 until samplesJson.length()).mapNotNull sampleLoop@ { sampleIndex ->
-                val item = samplesJson.optJSONObject(sampleIndex) ?: return@glyphLoop null
-                val glyphsJson = item.optJSONArray("glyphBoxes") ?: return@mapNotNull null
+                val item = samplesJson.optJSONObject(sampleIndex) ?: return@sampleLoop null
+                val glyphsJson = item.optJSONArray("glyphBoxes") ?: return@sampleLoop null
                 val glyphs = (0 until glyphsJson.length()).mapNotNull glyphLoop@ { glyphIndex ->
-                    val glyph = glyphsJson.optJSONObject(glyphIndex) ?: return@mapNotNull null
+                    val glyph = glyphsJson.optJSONObject(glyphIndex) ?: return@glyphLoop null
                     val left = glyph.optInt("left", -1)
                     val top = glyph.optInt("top", -1)
                     val right = glyph.optInt("right", -1)
