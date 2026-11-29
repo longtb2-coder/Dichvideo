@@ -1,6 +1,10 @@
 name: Phát hành DICHVIDEO AI
 
 on:
+  push:
+    branches: [ main ]
+    paths:
+      - '.github/workflows/publish-release.yml'
   workflow_dispatch:
 
 permissions:
@@ -90,6 +94,8 @@ jobs:
           OLD_CERT="$("$APKSIGNER" verify --print-certs "$RUNNER_TEMP/current-release.apk" | awk -F': ' '/Signer #1 certificate SHA-256 digest/ {print $2; exit}')"
           test -n "$NEW_CERT"
           test -n "$OLD_CERT"
+          echo "Chứng thư APK mới (SHA-256): $NEW_CERT"
+          echo "Chứng thư APK đang phát hành (SHA-256): $OLD_CERT"
           if [ "$NEW_CERT" != "$OLD_CERT" ]; then
             echo "::error::Chữ ký APK mới không trùng bản đang phát hành; không phát hành."
             exit 1
