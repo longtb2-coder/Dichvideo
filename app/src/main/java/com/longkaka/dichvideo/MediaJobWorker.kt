@@ -374,6 +374,33 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
             "OCR không tách được nét chữ Trung Quốc thành các phần tử ký tự. Không thể xóa an toàn; video chưa được xuất."
         }
 
+        // Apply the user's review decisions to the exact source video. Previously the
+        // review screen saved approved/rejected tracks, but export ignored that file
+        // and could still remove every OCR track, including rejected regions.
+        val reviewPath = prefs.getString("latest_text_review", null)
+        val reviewFile = reviewPath?.takeIf { it.isNotBlank() }?.let(::File)
+        if (reviewFile?.isFile == true) {
+            runCatching {
+                val review = JSONObject(reviewFile.readText(Charsets.UTF_8))
+                if (review.optString("sourceUri") == sourceUri.toString()) {
+                    val decisions = review.optJSONArray("tracks") ?: JSONArray()
+                    val approvedIds = buildSet {
+                        for (index in 0 until decisions.length()) {
+                            val item = decisions.optJSONObject(index) ?: continue
+                            if (item.optBoolean("approved")) add(item.optInt("trackId", -1))
+                        }
+                    }
+                    tracks = tracks.filter { it.id in approvedIds }
+                    setProgressAsync(Data.Builder().putInt("progress", progressStart)
+                        .putString("message", "Đã áp dụng lựa chọn duyệt vùng chữ: ${tracks.size} vùng được phép xóa.")
+                        .build())
+                }
+            }.onFailure { error ->
+                setProgressAsync(Data.Builder().putInt("progress", progressStart)
+                    .putString("message", "Không đọc được dữ liệu duyệt vùng chữ; dùng kết quả OCR tự động.").build())
+            }
+        }
+
         val modelFile = LaMaModelStore(applicationContext).ensureModel { percent, message ->
             if (isStopped) throw InterruptedException("Đã dừng tải mô hình xóa chữ.")
             val overall = progressStart + (progressEnd - progressStart) / 2 +
