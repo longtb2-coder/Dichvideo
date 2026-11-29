@@ -20,6 +20,9 @@ jobs:
         with:
           packages: "ndk;27.2.12479018"
 
+      - name: Khai báo đường dẫn NDK
+        run: echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+
       - name: Cài công cụ biên dịch
         run: |
           sudo apt-get update
@@ -46,8 +49,6 @@ jobs:
 
       - name: Biên dịch SEA-G2P cho Android arm64
         working-directory: native/sea-g2p
-        env:
-          ANDROID_NDK_HOME: ${{ env.ANDROID_NDK_HOME }}
         run: |
           cargo ndk -t arm64-v8a -p 26 -o ../out build --release --no-default-features --features capi
           test -s ../out/arm64-v8a/libsea_g2p_rs.so
