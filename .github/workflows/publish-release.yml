@@ -2,22 +2,16 @@ name: Phát hành DICHVIDEO AI
 
 on:
   workflow_dispatch:
-  workflow_run:
-    workflows: ["Android CI - Kiểm tra mã nguồn"]
-    types: [completed]
-    branches: [main]
 
 permissions:
   contents: write
 
 jobs:
   native-libs:
-    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && contains(github.event.workflow_run.head_commit.message, '[release]')) }}
     uses: ./.github/workflows/vieneu-android-native.yml
 
   release:
     needs: native-libs
-    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && contains(github.event.workflow_run.head_commit.message, '[release]')) }}
     runs-on: ubuntu-latest
     steps:
       - name: Lấy mã nguồn
