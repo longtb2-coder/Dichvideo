@@ -19,6 +19,7 @@ import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.Transformer
+import androidx.media3.transformer.ProgressHolder
 import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.CountDownLatch
@@ -55,6 +56,20 @@ class TimedSubtitleVideoExporter(private val context: Context) {
         progress(8, "Đang chuẩn bị bộ dựng video và phụ đề theo thời gian…")
         val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
         val transformerRef = AtomicReference<Transformer?>(null)
+        val progressPoller = object : Runnable {
+            override fun run() {
+                val transformer = transformerRef.get() ?: return
+                val holder = ProgressHolder()
+                val state = transformer.getProgress(holder)
+                if (state == Transformer.PROGRESS_STATE_AVAILABLE) {
+                    val percent = (15 + holder.progress * 75 / 100).coerceIn(15, 90)
+                    progress(percent, "Đang ghi phụ đề vào video: ${holder.progress}%")
+                }
+                if (state != Transformer.PROGRESS_STATE_NOT_STARTED) {
+                    mainHandler.postDelayed(this, 500L)
+                }
+            }
+        }
         try {
             progress(15, "Đang dựng hình và ghi phụ đề vào video…")
             mainHandler.post {
@@ -72,6 +87,7 @@ class TimedSubtitleVideoExporter(private val context: Context) {
                         }).build()
                     transformerRef.set(transformer)
                     transformer.start(edited, output.absolutePath)
+                    mainHandler.postDelayed(progressPoller, 500L)
                 } catch (e: Exception) {
                     failure.set(e)
                     latch.countDown()
@@ -92,6 +108,7 @@ class TimedSubtitleVideoExporter(private val context: Context) {
         } finally {
             val cleanup = CountDownLatch(1)
             mainHandler.post {
+                mainHandler.removeCallbacks(progressPoller)
                 try { transformerRef.get()?.removeAllListeners() } finally {
                     overlay.release()
                     cleanup.countDown()
