@@ -1,0 +1,96 @@
+# DICHVIDEO — HỒ SƠ TIẾN ĐỘ DỰ ÁN
+
+Cập nhật: 29/11/2026 (giờ Việt Nam)
+
+> Đây là hồ sơ bàn giao bắt buộc của dự án. Khi tiếp tục ở cuộc trò chuyện mới, hãy đọc file này trước khi đề xuất hoặc sửa mã. Không đánh dấu chức năng "hoàn thành" chỉ vì đã có mã nguồn hoặc CI xanh.
+
+## 1. Thông tin dự án
+
+- Kho mã: https://github.com/longtb2-coder/Dichvideo
+- Nhánh làm việc: `main`
+- Ứng dụng: DICHVIDEO
+- Mã ứng dụng: `com.longkaka.dichvideo`
+- Phiên bản APK phát hành gần nhất: `v1.1.11`
+- APK phát hành: https://github.com/longtb2-coder/Dichvideo/releases/download/v1.1.11/DICHVIDEO.apk
+- Commit mã nguồn mới nhất đã kiểm tra CI: `7e108d17a0237cca852203376b71ca666eb8d9d7`
+- CI run: https://github.com/longtb2-coder/Dichvideo/actions/runs/46264387961
+- Trạng thái CI của commit trên: **success**. Hai job native ARM64 và verify đều thành công; job verify đã chạy kiểm thử, kiểm tra biên dịch APK/JNI và lưu APK kiểm thử.
+- Lưu ý: CI thành công không chứng minh chất lượng xử lý video thực tế. APK phát hành gần nhất vẫn là v1.1.11 từ commit `d3c9e93`; chưa xác nhận có release APK mới cho commit `7e108d1`.
+
+## 2. Quy tắc đánh giá trạng thái
+
+- **Đã có mã**: đã tìm thấy phần triển khai trong mã nguồn, chưa mặc định chạy ổn.
+- **CI đạt**: quy trình tự động biên dịch/kiểm thử đã thành công.
+- **Đã nghiệm thu thực tế**: đã chạy video đầu vào, xuất video đầu ra và kiểm tra hình, tiếng, thời lượng, đồng bộ trên kết quả thật.
+- Chỉ trạng thái cuối cùng mới được coi là hoàn thành yêu cầu sản phẩm.
+
+## 3. Những phần đã có mã nguồn
+
+- Nhập video từ điện thoại; có hỗ trợ danh sách/nhiều video ở tầng ứng dụng.
+- OCR bằng ML Kit, lấy vùng chữ và glyph boxes; có báo cáo/timeline OCR.
+- Theo dõi vùng chữ theo các mốc lấy mẫu.
+- Giải mã âm thanh video về mono 16 kHz.
+- Nhận dạng lời thoại bằng SenseVoice; chia câu kèm mốc thời gian.
+- Dịch Trung–Việt trên thiết bị bằng ML Kit, dịch từng câu.
+- Có tích hợp mã VieNeu Turbo, native JNI/ARM64, kho mô hình và tạo WAV theo câu.
+- Có timeline lời thoại, lập cue phụ đề và các chế độ vị trí phụ đề.
+- Có phối âm tiếng gốc, giọng Việt và nhạc.
+- Có bộ xuất MP4 Media3, có kiểm tra sự tồn tại, dung lượng, thời lượng và track hình/tiếng.
+- Có mã LaMa ONNX, tạo mask theo glyph và hiệu ứng phục hồi trong luồng xuất.
+- Có WorkManager/background job và báo tiến độ.
+- Có cơ chế kiểm tra bản mới và tải APK cập nhật trong ứng dụng.
+
+## 4. Những phần đã sửa gần đây
+
+Commit `7e108d17a0237cca852203376b71ca666eb8d9d7` — “Áp dụng lựa chọn duyệt vùng chữ khi xuất video”:
+
+- Khi có dữ liệu duyệt vùng chữ `latest_text_review` khớp video nguồn, luồng xuất đọc danh sách track và chỉ xử lý track có `approved=true`.
+- Nếu không có bản duyệt hợp lệ thì giữ luồng OCR tự động.
+- CI run `46264387961` đã thành công ở cả hai job native ARM64 và verify.
+
+Giới hạn: thay đổi này nối lựa chọn duyệt/từ chối track OCR vào xuất video; không có nghĩa nét cọ thủ công đã trở thành mask phục hồi pixel đầy đủ.
+
+## 5. Các việc còn thiếu / chưa được nghiệm thu
+
+### Ưu tiên 1 — Xóa chữ và phục hồi hình ảnh
+- Mặt nạ cọ tô/tẩy trong màn hình duyệt hiện chưa được nối thành mask pixel thực tế cho bộ phục hồi; cần nối đúng dữ liệu nét cọ, tọa độ, kích thước và khung hình.
+- OCR quét mẫu tối đa 450 khung hình, khoảng lấy mẫu tối thiểu 300 ms; chưa quét mọi khung hình. Chữ xuất hiện ngắn có thể bị bỏ sót.
+- Timeline vùng chữ nội suy/giữ vị trí gần nhất; chưa bảo đảm tracking chính xác khi chữ hoặc cảnh chuyển động.
+- LaMa đã có trong luồng xuất ở mức mã, nhưng chưa có bằng chứng video thật cho thấy xóa sạch, phục hồi nền tự nhiên, không bóng chữ, không nhòe và không nhấp nháy.
+- Cơ chế nhất quán thời gian hiện dùng so sánh/block matching; không được quảng bá là optical flow toàn khung hoặc bảo đảm chống nhấp nháy hoàn hảo.
+
+### Ưu tiên 2 — Dịch và phụ đề
+- Dịch từng câu chưa có bằng chứng quản lý ngữ cảnh xuyên đoạn, tên nhân vật và cách xưng hô nhất quán.
+- ASR segment hiện không gán `sourceBox`; vì vậy chế độ phụ đề theo vị trí chữ gốc có thể fallback xuống dưới màn hình.
+- Chưa có bằng chứng diarization/phân biệt người nói thật; các enum chế độ giọng không chứng minh được nhận dạng từng nhân vật.
+- Chưa nghiệm thu đồng bộ thời gian giữa câu dịch, WAV và phụ đề trên video thực.
+
+### Ưu tiên 3 — Xuất video và xử lý nhiều tập
+- Bộ xuất có kiểm tra metadata/tồn tại/track nhưng chưa kiểm tra decode toàn bộ video đầu ra và chất lượng hình ảnh/âm thanh bằng phát lại thực tế.
+- Nhập nhiều video và một số bước batch đã có mã; chưa nghiệm thu pipeline nhiều tập từ OCR/ASR đến dịch, TTS và xuất.
+- Chưa xác nhận hiệu năng, RAM, nhiệt độ, thời gian xử lý và độ ổn định trên điện thoại mục tiêu.
+
+## 6. Kiểm thử thực tế
+
+- Hiện chưa có video MP4 mẫu Trung Quốc sẵn có trong tệp đính kèm/thư viện của phiên làm việc trước.
+- Vì vậy chưa có video đầu vào và đầu ra được đối chiếu; không được ghi rằng xóa chữ, dịch, TTS hoặc xuất video đã nghiệm thu.
+- Khi có video mẫu ngắn, cần chạy toàn bộ quy trình và lưu kết quả/nhận xét: hình trước-sau, chữ bị sót, bóng/nhòe, nhấp nháy, câu dịch, giọng đọc, đồng bộ phụ đề, âm thanh, thời lượng và khả năng phát MP4.
+
+## 7. Thứ tự công việc tiếp theo
+
+1. Rà soát chính xác cấu trúc dữ liệu review/mask và nối nét cọ tô/tẩy vào mask pixel được LaMa sử dụng; không làm thay đổi chức năng không liên quan.
+2. Bổ sung kiểm thử tự động cho lọc track approved/rejected và ánh xạ tọa độ mask.
+3. Cải thiện việc theo dõi vùng chữ giữa các khung hình; đánh giá phương án quét thích ứng theo chuyển động thay vì chỉ tăng số mẫu một cách mù quáng.
+4. Nối tọa độ vùng chữ phù hợp vào phụ đề và xử lý riêng phụ đề lời thoại so với chữ OCR trên màn hình.
+5. Rà soát dịch theo ngữ cảnh và phân biệt người nói; chỉ tuyên bố hoàn thành khi có kết quả kiểm thử.
+6. Chạy video mẫu xuyên suốt, kiểm tra MP4 đầu ra thật.
+7. Chỉ phát hành APK mới sau khi CI, chữ ký tương thích với bản đang cài và kiểm tra cài đè đều đạt. Không yêu cầu người dùng gỡ ứng dụng.
+
+## 8. Quy tắc bàn giao giữa các cuộc trò chuyện
+
+Khi người dùng mở cuộc trò chuyện mới và nói tiếp tục DICHVIDEO:
+1. Đọc file `STATUS.md` này và kiểm tra commit/CI/release hiện tại trên GitHub vì trạng thái có thể đã thay đổi.
+2. Báo ngắn gọn: APK mới nhất, commit mới nhất, CI, phần đã nghiệm thu, phần chưa nghiệm thu và đúng việc tiếp theo.
+3. Tiếp tục từ mục 7, không hỏi người dùng kể lại yêu cầu cũ.
+4. Sau mỗi thay đổi đáng kể, cập nhật file này bằng commit mới; ghi rõ commit, CI, lỗi còn lại và bằng chứng kiểm thử.
+5. Không lặp lại các báo cáo tiến độ nhỏ không có sản phẩm; không nói đang chạy nền khi chưa có hành động thực tế.
