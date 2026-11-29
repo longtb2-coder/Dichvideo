@@ -20,11 +20,12 @@ android {
 
     buildFeatures { buildConfig = true }
 
-    // sherpa-onnx v1.13.5 and LaMa must share the exact same ONNX Runtime.
-    // Both AARs contribute the same native path, so package one copy only.
+    // sherpa-onnx and LaMa both bundle ONNX Runtime for several ABIs.
+    // The app ships arm64-v8a only; choose one copy for each ABI path to avoid
+    // duplicate-native-library merge failures from transitive AAR contents.
     packaging {
         jniLibs {
-            pickFirsts += "lib/arm64-v8a/libonnxruntime.so"
+            pickFirsts += "**/libonnxruntime.so"
         }
     }
 
