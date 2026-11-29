@@ -12,7 +12,8 @@ object TextRemovalTimeline {
         val timeMs: Long,
         val boxes: List<TextGlyphBox>,
         val activeTrackIds: List<Int>,
-        val interpolatedTracks: Int
+        val interpolatedTracks: Int,
+        val manualStrokes: List<ManualGlyphMaskRasterizer.Stroke> = emptyList()
     )
 
     fun at(
@@ -26,6 +27,7 @@ object TextRemovalTimeline {
         require(timeMs >= 0L && frameWidth > 0 && frameHeight > 0)
         val boxes = mutableListOf<TextGlyphBox>()
         val active = mutableListOf<Int>()
+        val manualStrokes = mutableListOf<ManualGlyphMaskRasterizer.Stroke>()
         var interpolated = 0
 
         tracks.forEach { track ->
@@ -62,6 +64,7 @@ object TextRemovalTimeline {
             }
             if (!chosen.isNullOrEmpty()) {
                 active += track.id
+                manualStrokes += track.maskStrokes
                 chosen.forEach { box ->
                     val normalized = normalizeBox(box, samples.first().frameWidth, samples.first().frameHeight)
                     val scaled = TextGlyphBox(
@@ -74,7 +77,7 @@ object TextRemovalTimeline {
                 }
             }
         }
-        return FrameMasks(timeMs, boxes, active, interpolated)
+        return FrameMasks(timeMs, boxes, active, interpolated, manualStrokes)
     }
 
     private data class NormalizedBox(val left: Double, val top: Double, val right: Double, val bottom: Double)
