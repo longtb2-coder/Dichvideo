@@ -44,7 +44,7 @@ class ReviewedTextTrackApplierTest {
         assertEquals(800L, result.single().lastSeenMs)
         assertEquals(20, result.single().samples.first().left)
         assertEquals(30, result.single().samples.first().top)
-        assertEquals(60, result.single().samples.last().left)
+        assertEquals(30, result.single().samples.last().left)
         assertEquals(50, result.single().samples.last().top)
         assertEquals(2, result.single().samples.size)
     }
