@@ -88,7 +88,7 @@ jobs:
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)"
           test -x "$APKSIGNER"
           "$APKSIGNER" verify --verbose "$APK"
-          curl -fL "https://github.com/longtb2-coder/Dichvideo/releases/download/v1.1.10/DICHVIDEO.apk" -o "$RUNNER_TEMP/current-release.apk"
+          curl -fL "https://github.com/longtb2-coder/Dichvideo/releases/download/v1.1.11/DICHVIDEO.apk" -o "$RUNNER_TEMP/current-release.apk"
           "$APKSIGNER" verify --verbose "$RUNNER_TEMP/current-release.apk"
           NEW_CERT_OUTPUT="$("$APKSIGNER" verify --verbose --print-certs "$APK" 2>&1)"
           OLD_CERT_OUTPUT="$("$APKSIGNER" verify --verbose --print-certs "$RUNNER_TEMP/current-release.apk" 2>&1)"
