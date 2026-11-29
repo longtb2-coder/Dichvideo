@@ -50,8 +50,10 @@ jobs:
 
       - name: Biên dịch SEA-G2P cho Android arm64
         working-directory: native/sea-g2p
+        env:
+          CARGO_NDK_PLATFORM: "26"
         run: |
-          cargo ndk -t arm64-v8a -p 26 -o ../out build --release --no-default-features --features capi
+          cargo ndk -t arm64-v8a -o ../out build --release --no-default-features --features capi
           find ../out/arm64-v8a -maxdepth 1 -type f -name '*.so' -print
           test -n "$(find ../out/arm64-v8a -maxdepth 1 -type f -name '*.so' -print -quit)"
           install -Dm644 include/sea_g2p.h ../out/include/sea_g2p.h
