@@ -32,7 +32,9 @@ class FrameTextScanner(private val context: Context) {
             retriever.setDataSource(context, uri)
             durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
             require(durationMs > 0) { "Không đọc được thời lượng video." }
-            val stepMs = max(650L, durationMs / MAX_SAMPLES)
+            // Sample short-form subtitles often change in under half a second.
+            // A 300 ms floor keeps the OCR timeline dense enough for frame interpolation.
+            val stepMs = max(300L, durationMs / MAX_SAMPLES)
             var timeMs = 0L
             while (timeMs < durationMs) {
                 val bitmap = retriever.getFrameAtTime(timeMs * 1000L, MediaMetadataRetriever.OPTION_CLOSEST)
