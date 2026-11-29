@@ -184,12 +184,12 @@ object TemporalRepairConsistency {
         while (index < a.size) {
             val ca = a[index]
             val cb = b[index]
-            val av = intArrayOf(ca ushr 16 and 0xFF, ca ushr 8 and 0xFF, ca and 0xFF)
-            val bv = intArrayOf(cb ushr 16 and 0xFF, cb ushr 8 and 0xFF, cb and 0xFF)
-            for (channel in 0..2) {
-                histA[channel][av[channel] * HISTOGRAM_BINS / 256]++
-                histB[channel][bv[channel] * HISTOGRAM_BINS / 256]++
-            }
+            histA[0][(ca ushr 16 and 0xFF) * HISTOGRAM_BINS / 256]++
+            histA[1][(ca ushr 8 and 0xFF) * HISTOGRAM_BINS / 256]++
+            histA[2][(ca and 0xFF) * HISTOGRAM_BINS / 256]++
+            histB[0][(cb ushr 16 and 0xFF) * HISTOGRAM_BINS / 256]++
+            histB[1][(cb ushr 8 and 0xFF) * HISTOGRAM_BINS / 256]++
+            histB[2][(cb and 0xFF) * HISTOGRAM_BINS / 256]++
             samples++
             index += stride
         }
