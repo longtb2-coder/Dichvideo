@@ -3,6 +3,8 @@
 #include <cstdio>
 #include <cstdint>
 #include <string>
+#include <vector>
+#include <sys/stat.h>
 
 namespace {
 std::string from_jstring(JNIEnv *env, jstring value) {
@@ -54,26 +56,25 @@ std::string last_error(const char *where) {
 }
 
 extern "C" JNIEXPORT jstring JNICALL
-Java_com_longkaka_dichvideo_VietnameseTtsEngine_nativeSynthesize(
+Java_com_longkaka_dichvideo_VietnameseTtsEngine_nativeSynthesizeBatch(
     JNIEnv *env, jobject, jstring model_path, jstring dictionary_path, jstring codes_path,
-    jstring embedding_path, jstring g2p_library_path, jstring text, jstring output_path, jint threads) {
+    jstring embedding_path, jstring g2p_library_path, jobjectArray texts, jstring output_dir, jint threads) {
     const std::string model = from_jstring(env, model_path);
     const std::string dictionary = from_jstring(env, dictionary_path);
     const std::string codes = from_jstring(env, codes_path);
     const std::string embedding = from_jstring(env, embedding_path);
     const std::string g2p_library = from_jstring(env, g2p_library_path);
-    const std::string input_text = from_jstring(env, text);
-    const std::string output = from_jstring(env, output_path);
+    const std::string directory = from_jstring(env, output_dir);
     if (model.empty() || dictionary.empty() || codes.empty() || embedding.empty() ||
-        g2p_library.empty() || input_text.empty() || output.empty()) {
+        g2p_library.empty() || directory.empty() || !texts) {
         return env->NewStringUTF("Thiếu đường dẫn mô hình, từ điển, gói giọng hoặc văn bản.");
     }
+    const jsize count = env->GetArrayLength(texts);
+    if (count <= 0 || count > 2000) return env->NewStringUTF("Danh sách câu thoại không hợp lệ.");
 
     audiocpp_registry *registry = nullptr;
     audiocpp_model *loaded_model = nullptr;
     audiocpp_session *session = nullptr;
-    audiocpp_request *request = nullptr;
-    audiocpp_result *result = nullptr;
     audiocpp_options *session_options = nullptr;
     std::string error;
     auto fail = [&](const char *step) {
@@ -106,29 +107,48 @@ Java_com_longkaka_dichvideo_VietnameseTtsEngine_nativeSynthesize(
             fail("Không tạo được phiên đọc VieNeu"); goto cleanup;
         }
     }
-    request = audiocpp_request_create();
-    if (!request) { error = "Không tạo được yêu cầu đọc."; goto cleanup; }
-    if (audiocpp_request_set_text(request, input_text.c_str(), "vi") != AUDIOCPP_OK ||
-        audiocpp_request_set_option(request, "reference_codes_file", codes.c_str()) != AUDIOCPP_OK ||
-        audiocpp_request_set_option(request, "speaker_embedding_file", embedding.c_str()) != AUDIOCPP_OK) {
-        fail("Không thiết lập được câu đọc và gói giọng"); goto cleanup;
-    }
-    if (audiocpp_session_run(session, request, &result) != AUDIOCPP_OK) {
-        fail("VieNeu Turbo không tạo được âm thanh"); goto cleanup;
-    }
     {
+        struct stat info {};
+        if (stat(directory.c_str(), &info) != 0 || !S_ISDIR(info.st_mode)) {
+            error = "Thư mục lưu WAV không tồn tại."; goto cleanup;
+        }
+    }
+    for (jsize index = 0; index < count; ++index) {
+        jstring text_value = static_cast<jstring>(env->GetObjectArrayElement(texts, index));
+        const std::string input_text = from_jstring(env, text_value);
+        if (text_value) env->DeleteLocalRef(text_value);
+        if (input_text.empty()) { error = "Có câu thoại trống trong danh sách."; break; }
+        audiocpp_request *request = audiocpp_request_create();
+        audiocpp_result *result = nullptr;
+        if (!request) { error = "Không tạo được yêu cầu đọc."; break; }
+        const bool request_ok =
+            audiocpp_request_set_text(request, input_text.c_str(), "vi") == AUDIOCPP_OK &&
+            audiocpp_request_set_option(request, "reference_codes_file", codes.c_str()) == AUDIOCPP_OK &&
+            audiocpp_request_set_option(request, "speaker_embedding_file", embedding.c_str()) == AUDIOCPP_OK;
+        if (!request_ok) {
+            fail("Không thiết lập được câu đọc và gói giọng");
+            audiocpp_request_free(request);
+            break;
+        }
+        if (audiocpp_session_run(session, request, &result) != AUDIOCPP_OK) {
+            fail("VieNeu Turbo không tạo được âm thanh");
+            audiocpp_request_free(request);
+            break;
+        }
         const float *samples = nullptr;
         size_t frames = 0;
         int sample_rate = 0, channels = 0;
-        if (audiocpp_result_audio(result, &samples, &frames, &sample_rate, &channels) != AUDIOCPP_OK ||
-            !write_wav(output, samples, frames, sample_rate, channels)) {
-            fail("Không ghi được WAV từ âm thanh VieNeu"); goto cleanup;
-        }
+        char filename[64];
+        std::snprintf(filename, sizeof(filename), "/sentence_%04d.wav", static_cast<int>(index + 1));
+        const std::string output = directory + filename;
+        const bool audio_ok = audiocpp_result_audio(result, &samples, &frames, &sample_rate, &channels) == AUDIOCPP_OK &&
+                              write_wav(output, samples, frames, sample_rate, channels);
+        audiocpp_result_free(result);
+        audiocpp_request_free(request);
+        if (!audio_ok) { error = "Không ghi được WAV cho câu thoại số " + std::to_string(index + 1); break; }
     }
 
 cleanup:
-    audiocpp_result_free(result);
-    audiocpp_request_free(request);
     audiocpp_session_free(session);
     audiocpp_options_free(session_options);
     audiocpp_model_free(loaded_model);
