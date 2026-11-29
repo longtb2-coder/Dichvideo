@@ -183,8 +183,9 @@ class DialogueVideoCompositionExporter(private val context: Context) {
             setPitch(1.0f)
         }
         val channels = ChannelMixingAudioProcessor().apply {
-            putChannelMixingMatrix(ChannelMixingMatrix.createForConstantPower(1, 2))
-            putChannelMixingMatrix(ChannelMixingMatrix.createForConstantPower(2, 2))
+            for (inputChannels in 1..6) {
+                putChannelMixingMatrix(ChannelMixingMatrix.createForConstantPower(inputChannels, 2))
+            }
         }
         val gain = GainProcessor(DefaultGainProvider.Builder(percent.coerceIn(0, 100) / 100f).build())
         return Effects(listOf(sonic, ToInt16PcmAudioProcessor(), channels, gain), emptyList())
