@@ -57,6 +57,8 @@ dependencies {
     implementation("com.google.android.material:material:1.12.0")
     // Offline Chinese speech recognition (SenseVoice) via sherpa-onnx Android JNI.
     implementation("com.github.k2-fsa.sherpa-onnx:sherpa-onnx:v1.13.5")
+    // On-device LaMa inpainting for pixel-level background reconstruction.
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.24.3")
     // On-device Chinese OCR; no API key or per-request cloud fee.
     implementation("com.google.mlkit:text-recognition-chinese:16.0.1")
     // On-device Chinese-to-Vietnamese translation; downloads language models on demand.
