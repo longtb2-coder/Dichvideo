@@ -124,3 +124,33 @@ The official README and LICENSE state that the code and model are available stri
 Sources:
 - VSR project and Apache-2.0 license: https://github.com/YaoFANGUK/video-subtitle-remover
 - ProPainter official license: https://github.com/sczhou/ProPainter/blob/main/LICENSE
+
+## ASR candidate evaluation (2026-11-29)
+
+### sherpa-onnx + SenseVoice Small INT8
+
+Candidate selected for a technical proof-of-concept, not yet integrated into the Android app.
+
+Reasons:
+- The upstream sherpa-onnx project documents Android support and Java/Kotlin APIs, including offline and streaming ASR.
+- The documented SenseVoice multilingual INT8 model recognizes Mandarin Chinese (and also English, Japanese, Korean and Cantonese).
+- Its offline decoding output includes text plus character-level timestamps. This provides a usable basis for building sentence/phrase segments, but the app must still group characters into readable subtitle phrases and validate timestamp quality.
+- It can run locally without a paid inference API or API key, matching the project's free-first/offline requirement.
+- The official documentation provides Android example APKs and model download instructions.
+
+Integration gates before adding a dependency or shipping:
+1. Verify the exact sherpa-onnx Android artifact/API version and native ABI support for the target phones.
+2. Record the exact model archive size, extracted size, license and redistribution terms. Do not bundle large model weights blindly inside the APK; use an explicit first-use download with storage/progress/error handling if redistribution is allowed.
+3. Run the same short Chinese drama audio sample through the upstream Android demo and compare transcript/timestamps with a reference transcript.
+4. Measure real-time factor, peak RAM, CPU use, battery and thermal behavior on a mid-range Android phone.
+5. Convert the recognized character timestamps into sentence-level segments and test punctuation, silence boundaries, music/noise, overlapping voices and scene changes.
+6. Only after these checks, integrate a WorkManager ASR action and persist the transcript/timeline as a separate dialogue track. Never mix ASR transcript with OCR text-on-screen.
+
+Limitations:
+- ASR accuracy depends on source audio, music, accents, compression and overlapping speakers; it must expose editable transcript segments rather than claim perfect transcription.
+- SenseVoice's character timestamps are not automatically polished sentence-level subtitle timings. Segment grouping and timing review are required.
+- This candidate does not solve Vietnamese translation, TTS generation, audio mixing or Chinese text removal.
+
+Official sources:
+- sherpa-onnx SenseVoice pretrained models and documented Chinese output with timestamps: https://k2-fsa.github.io/sherpa/onnx/sense-voice/pretrained.html
+- sherpa-onnx Android and Kotlin/Java platform support: https://github.com/k2-fsa/sherpa-onnx
