@@ -70,7 +70,11 @@ class LaMaInpaintingEngine(modelFile: File, threads: Int = 4) : AutoCloseable {
         }
         require(maxX >= minX && maxY >= minY) { "Mặt nạ chữ đang trống; không chạy phục hồi." }
 
-        val margin = max(32, max(maxX - minX + 1, maxY - minY + 1) / 3)
+        // A long subtitle line needs context above/below, not hundreds of
+        // unnecessary pixels on both horizontal sides.
+        val glyphWidth = maxX - minX + 1
+        val glyphHeight = maxY - minY + 1
+        val margin = max(32, min(128, min(glyphWidth, glyphHeight) * 2))
         val left = max(0, minX - margin)
         val top = max(0, minY - margin)
         val right = min(imageWidth, maxX + margin + 1)
