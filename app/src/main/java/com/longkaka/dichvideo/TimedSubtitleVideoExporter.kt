@@ -34,8 +34,14 @@ import kotlin.math.min
 class TimedSubtitleVideoExporter(private val context: Context) {
     data class Exported(val file: File, val durationMs: Long, val hasAudio: Boolean)
 
-    fun export(sourceUri: Uri, timelineFile: File, mode: SubtitleMode,
-               progress: (Int, String) -> Unit = { _, _ -> }): Exported {
+    fun export(
+        sourceUri: Uri,
+        timelineFile: File,
+        mode: SubtitleMode,
+        textRemovalTracks: List<TextRegionTracker.Track> = emptyList(),
+        lamaModelFile: File? = null,
+        progress: (Int, String) -> Unit = { _, _ -> }
+    ): Exported {
         require(timelineFile.isFile) { "Không tìm thấy dữ liệu lời thoại/phụ đề." }
         val segments = DialogueTimelineCodec.fromJson(JSONObject(timelineFile.readText(Charsets.UTF_8)))
         val cues = DialogueTimelinePlanner.buildSubtitleCues(segments, mode)
@@ -44,8 +50,18 @@ class TimedSubtitleVideoExporter(private val context: Context) {
         require(sourceDuration > 0L) { "Không đọc được thời lượng video nguồn." }
         val sourceHasAudio = hasTrack(sourceUri, "audio/")
         val overlay = TimedSubtitleOverlay(cues)
+        val videoEffects = mutableListOf<androidx.media3.common.Effect>()
+        if (textRemovalTracks.isNotEmpty()) {
+            val verifiedModel = lamaModelFile
+                ?: error("Thiếu mô hình LaMa để xóa chữ Trung Quốc theo từng khung hình.")
+            require(LaMaModelStore.isValidModel(verifiedModel)) {
+                "Mô hình LaMa không vượt qua kiểm tra SHA-256."
+            }
+            videoEffects += LaMaVideoTextRemovalEffect(verifiedModel, textRemovalTracks)
+        }
+        videoEffects += OverlayEffect(listOf(overlay))
         val edited = EditedMediaItem.Builder(MediaItem.fromUri(sourceUri))
-            .setEffects(Effects(emptyList(), listOf(OverlayEffect(listOf(overlay)))))
+            .setEffects(Effects(emptyList(), videoEffects))
             .build()
         val directory = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES)
             ?: File(context.filesDir, "Movies")
