@@ -340,10 +340,13 @@ class MainActivity : AppCompatActivity() {
             sourceVideoPicker.launch(arrayOf("video/*"))
         })
         addAction("02   CHỌN GIỌNG ĐỌC & ÂM LƯỢNG", { showVoiceSubtitleSettings() })
-        addAction("03   QUÉT CHỮ / TẠO KHUNG DỊCH", { startChineseOcrScan() })
-        addAction("04   CHỈNH SỬA KHUNG & VỊ TRÍ DỊCH", { openLatestOcrReview() })
-        addAction("05   QUÉT VÀ DỊCH CHỮ TRÊN HÌNH", { startOcrTranslate() })
-        addAction("06   XUẤT VIDEO PHỤ ĐỀ ĐÃ DỊCH", { startSubtitleExport() })
+        addAction("03   TẢI MÔ HÌNH NHẬN DẠNG THOẠI (239 MB)", { downloadSenseVoiceModel() })
+        addAction("04   NHẬN DẠNG + DỊCH LỜI THOẠI TRUNG–VIỆT", { startAsrDialogueTranslation() })
+        addAction("05   QUÉT CHỮ / TẠO KHUNG DỊCH", { startChineseOcrScan() })
+        addAction("06   CHỈNH SỬA KHUNG & VỊ TRÍ DỊCH", { openLatestOcrReview() })
+        addAction("07   QUÉT VÀ DỊCH CHỮ TRÊN HÌNH", { startOcrTranslate() })
+        addAction("08   XUẤT VIDEO PHỤ ĐỀ ĐÃ DỊCH", { startSubtitleExport() })
+        addAction("09   XUẤT PHỤ ĐỀ LỜI THOẠI TIẾNG VIỆT", { startDialogueSubtitleExport() })
         addAction("QUÉT OCR HÀNG LOẠT NHIỀU TẬP", { batchScanPicker.launch(arrayOf("video/*")) })
         scanResultText = TextView(this).apply {
             text = "Tiến độ và kết quả tác vụ sẽ hiển thị tại đây."
@@ -353,7 +356,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, dp(12), 0, dp(8))
         }
         screenRoot.addView(scanResultText, matchWrap())
-        addSectionNote("Lưu ý: hiện có nhập nhiều video, OCR, dịch chữ trong hình và chỉnh khung. Xóa chữ khỏi hình, nhận dạng thoại, giọng đọc lời thoại và xuất video dịch hoàn chỉnh vẫn đang được phát triển.")
+        addSectionNote("Nhận dạng lời thoại SenseVoice và dịch Trung–Việt đang được tích hợp. Bản xuất phụ đề lời thoại hiện giữ tiếng gốc; VieNeu Turbo, phối âm và xóa chữ bằng phục hồi nền chưa được bật cho đến khi kiểm thử đạt yêu cầu.")
         addBackButton()
     }
 
@@ -677,8 +680,13 @@ class MainActivity : AppCompatActivity() {
                             .apply()
                     }
                     info.outputData.getString("timeline_path")?.let { timeline ->
-                        getSharedPreferences("dichvideo", MODE_PRIVATE).edit()
-                            .putString("latest_timeline_path", timeline).apply()
+                        val prefs = getSharedPreferences("dichvideo", MODE_PRIVATE).edit()
+                        if (info.outputData.getString("job_action") == MediaJobWorker.ACTION_ASR_TRANSLATE_DIALOGUE) {
+                            prefs.putString("latest_dialogue_timeline_path", timeline)
+                        } else {
+                            prefs.putString("latest_timeline_path", timeline)
+                        }
+                        prefs.apply()
                     }
                     val outputPath = info.outputData.getString("output_path")
                     if (info.outputData.getString("job_action") == MediaJobWorker.ACTION_TTS_SAMPLE && !outputPath.isNullOrBlank()) {
@@ -743,6 +751,46 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+
+
+    private fun downloadSenseVoiceModel() {
+        enqueueBackgroundJob(
+            Data.Builder().putString(MediaJobWorker.KEY_ACTION, MediaJobWorker.ACTION_DOWNLOAD_ASR_MODEL).build(),
+            "Đã đưa tải mô hình SenseVoice vào hàng đợi. Dung lượng mô hình khoảng 239 MB; ứng dụng sẽ kiểm tra SHA-256 trước khi sử dụng."
+        )
+    }
+
+    private fun startAsrDialogueTranslation() {
+        val uri = currentVideoUri ?: importedVideos.firstOrNull()
+        if (uri == null) {
+            status.text = "Trước tiên hãy nhập hoặc chọn video có lời thoại tiếng Trung."
+            videoPicker.launch(arrayOf("video/*"))
+            return
+        }
+        enqueueBackgroundJob(
+            Data.Builder().putString(MediaJobWorker.KEY_ACTION, MediaJobWorker.ACTION_ASR_TRANSLATE_DIALOGUE)
+                .putString(MediaJobWorker.KEY_URI, uri.toString()).build(),
+            "Đã đưa nhận dạng và dịch lời thoại vào hàng đợi nền. Tác vụ sẽ tải mô hình nếu điện thoại chưa có."
+        )
+    }
+
+    private fun startDialogueSubtitleExport() {
+        val uri = currentVideoUri ?: importedVideos.firstOrNull()
+        val timelinePath = getSharedPreferences("dichvideo", MODE_PRIVATE)
+            .getString("latest_dialogue_timeline_path", null)
+        if (uri == null || timelinePath.isNullOrBlank() || !java.io.File(timelinePath).isFile) {
+            status.text = "Chưa có timeline lời thoại. Hãy chạy bước 04 trước."
+            return
+        }
+        val mode = VoiceSubtitleSettingsStore.load(this).subtitleMode
+        enqueueBackgroundJob(
+            Data.Builder().putString(MediaJobWorker.KEY_ACTION, MediaJobWorker.ACTION_EXPORT_SUBTITLES)
+                .putString(MediaJobWorker.KEY_URI, uri.toString())
+                .putString(MediaJobWorker.KEY_TIMELINE_PATH, timelinePath)
+                .putString(MediaJobWorker.KEY_SUBTITLE_MODE, mode.name).build(),
+            "Đang đưa xuất phụ đề lời thoại vào hàng đợi. Bước này chưa ghép giọng đọc VieNeu Turbo."
+        )
+    }
 
     private fun startOcrTranslate() {
         val uri = currentVideoUri
