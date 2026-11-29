@@ -31,6 +31,7 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
                 ACTION_TTS_SAMPLE -> runTtsSample()
                 ACTION_TTS_DIALOGUE -> runDialogueTts()
                 ACTION_EXPORT_FULL_DIALOGUE -> runDialogueFullExport()
+                ACTION_ONE_TAP -> runOneTapPipeline()
                 ACTION_EXPORT_SUBTITLES -> runSubtitleExport()
                 ACTION_SPLIT -> runSplit()
                 ACTION_MERGE -> runMerge(readUriStrings())
@@ -40,6 +41,38 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
         } catch (e: Exception) {
             Result.failure(Data.Builder().putString("error", e.message ?: "Tác vụ nền thất bại").build())
         }
+    }
+
+    /**
+     * One-button pipeline: recognize/translate speech, synthesize Vietnamese
+     * speech with VieNeu, then export with Chinese text removal and subtitles.
+     * No intermediate screen or user action is required.
+     */
+    private fun runOneTapPipeline(): Data {
+        val uri = inputData.getString(KEY_URI)?.let(Uri::parse)
+            ?: error("Chưa chọn video để xử lý tự động.")
+        setProgressAsync(Data.Builder().putInt("progress", 1)
+            .putString("message", "Bắt đầu quy trình tự động: nhận dạng lời thoại…").build())
+        val dialogue = runAsrAndTranslateDialogue(uri)
+        val timelinePath = dialogue.getString("timeline_path")
+            ?: error("Không tạo được bản dịch lời thoại.")
+        setProgressAsync(Data.Builder().putInt("progress", 38)
+            .putString("message", "Đã dịch lời thoại. Đang tạo giọng đọc tiếng Việt…").build())
+        val tts = runDialogueTts(timelinePath)
+        val manifestPath = tts.getString("tts_manifest_path")
+            ?: error("Không tạo được giọng đọc VieNeu.")
+        setProgressAsync(Data.Builder().putInt("progress", 62)
+            .putString("message", "Đã tạo giọng đọc. Đang xóa chữ Trung và xuất video…").build())
+        val exported = runDialogueFullExport(uri, timelinePath, manifestPath)
+        return Data.Builder()
+            .putString("job_action", ACTION_ONE_TAP)
+            .putString("message", "Đã hoàn tất quy trình tự động: nhận dạng, dịch, giọng VieNeu, xóa chữ Trung và xuất MP4. " +
+                (exported.getString("message") ?: ""))
+            .putString("output_path", exported.getString("output_path"))
+            .putLong("output_duration_ms", exported.getLong("output_duration_ms", 0L))
+            .putBoolean("output_has_audio", exported.getBoolean("output_has_audio", false))
+            .putInt("voice_count", exported.getInt("voice_count", 0))
+            .build()
     }
 
     private fun readUriStrings(): List<String> {
@@ -128,8 +161,10 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
             .putString("model_directory", directory.absolutePath).putInt("progress", 100).build()
     }
 
-    private fun runAsrAndTranslateDialogue(): Data {
-        val uri = inputData.getString(KEY_URI)?.let(Uri::parse) ?: error("Chưa chọn video để nhận dạng lời thoại.")
+    private fun runAsrAndTranslateDialogue(
+        uri: Uri = inputData.getString(KEY_URI)?.let(Uri::parse)
+            ?: error("Chưa chọn video để nhận dạng lời thoại.")
+    ): Data {
         setProgressAsync(Data.Builder().putInt("progress", 1).putString("message", "Đang kiểm tra mô hình nhận dạng…").build())
         val modelDirectory = SenseVoiceModelStore.download(applicationContext, { isStopped }) { percent, message ->
             setProgressAsync(Data.Builder().putInt("progress", percent * 15 / 100).putString("message", message).build())
@@ -218,9 +253,10 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
             .putLong("audio_bytes", output.length()).build()
     }
 
-    private fun runDialogueTts(): Data {
-        val timelinePath = inputData.getString(KEY_TIMELINE_PATH)?.takeIf { it.isNotBlank() }
+    private fun runDialogueTts(
+        timelinePath: String = inputData.getString(KEY_TIMELINE_PATH)?.takeIf { it.isNotBlank() }
             ?: error("Thiếu timeline lời thoại để tạo giọng.")
+    ): Data {
         val timelineFile = File(timelinePath)
         require(timelineFile.isFile) { "Không tìm thấy timeline lời thoại." }
         val segments = DialogueTimelineCodec.fromJson(
@@ -280,12 +316,13 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
             .putLong("audio_duration_ms", totalAudioMs).build()
     }
 
-    private fun runDialogueFullExport(): Data {
-        val uri = inputData.getString(KEY_URI)?.let(Uri::parse) ?: error("Thiếu video nguồn.")
-        val timelinePath = inputData.getString(KEY_TIMELINE_PATH)?.takeIf { it.isNotBlank() }
-            ?: error("Thiếu timeline phụ đề.")
-        val ttsPath = inputData.getString(KEY_TTS_MANIFEST_PATH)?.takeIf { it.isNotBlank() }
+    private fun runDialogueFullExport(
+        uri: Uri = inputData.getString(KEY_URI)?.let(Uri::parse) ?: error("Thiếu video nguồn."),
+        timelinePath: String = inputData.getString(KEY_TIMELINE_PATH)?.takeIf { it.isNotBlank() }
+            ?: error("Thiếu timeline phụ đề."),
+        ttsPath: String = inputData.getString(KEY_TTS_MANIFEST_PATH)?.takeIf { it.isNotBlank() }
             ?: error("Chưa có danh sách WAV VieNeu theo từng câu.")
+    ): Data {
         val musicUri = inputData.getString(KEY_MUSIC_URI)?.takeIf { it.isNotBlank() }?.let(Uri::parse)
         val settings = VoiceSubtitleSettingsStore.load(applicationContext)
         val textAssets = prepareTextRemoval(uri, 2, 24)
@@ -457,6 +494,7 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
         const val ACTION_TTS_SAMPLE = "tts_sample"
         const val ACTION_TTS_DIALOGUE = "tts_dialogue"
         const val ACTION_EXPORT_FULL_DIALOGUE = "export_full_dialogue"
+        const val ACTION_ONE_TAP = "one_tap_full_video"
         const val ACTION_DOWNLOAD_ASR_MODEL = "download_asr_model"
         const val ACTION_ASR_TRANSLATE_DIALOGUE = "asr_translate_dialogue"
         const val ACTION_SPLIT = "split"
