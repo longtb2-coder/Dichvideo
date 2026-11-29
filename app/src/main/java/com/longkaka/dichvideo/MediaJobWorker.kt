@@ -186,24 +186,33 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
     }
 
     private fun runTtsSample(): Data {
-        setProgressAsync(Data.Builder().putInt("progress", 10)
-            .putString("message", "Đang kiểm tra giọng tiếng Việt trên thiết bị…").build())
+        val installed = VieNeuModelStore(applicationContext).ensureInstalled({ isStopped }) { percent, message ->
+            setProgressAsync(Data.Builder().putInt("progress", percent).putString("message", message).build())
+            setForegroundAsync(foregroundInfo("$percent% • $message"))
+        }
         val directory = applicationContext.getExternalFilesDir(Environment.DIRECTORY_MUSIC)
             ?: File(applicationContext.filesDir, "Music")
-        val output = File(directory, "DICHVIDEO_tts_preview_${System.currentTimeMillis()}.wav")
-        val engine = VietnameseTtsEngine(applicationContext)
+        if (!directory.exists()) check(directory.mkdirs()) { "Không tạo được thư mục lưu âm thanh." }
+        val output = File(directory, "DICHVIDEO_vieneu_preview_${System.currentTimeMillis()}/sentence_0001.wav")
+        val engine = VietnameseTtsEngine(applicationContext, installed)
         try {
-            setProgressAsync(Data.Builder().putInt("progress", 35)
-                .putString("message", "Đang tạo âm thanh mẫu bằng bộ giọng đã cài…").build())
-            engine.synthesizeToFile("Xin chào. Đây là giọng đọc tiếng Việt thử nghiệm của Dịch Video AI.", output)
+            setProgressAsync(Data.Builder().putInt("progress", 98)
+                .putString("message", "Đang tạo câu WAV mẫu bằng VieNeu Turbo BF16…").build())
+            engine.synthesizeToFile(
+                "Xin chào. Đây là giọng đọc tiếng Việt thử nghiệm của Dịch Video AI.",
+                output
+            )
         } finally {
             engine.close()
         }
-        val message = "Đã tạo âm thanh thử giọng tiếng Việt. Bạn có thể nghe mẫu trong mục Giọng đọc & Phụ đề."
+        val duration = engine.readWavDurationMs(output)
+        val message = "Đã tạo WAV mẫu bằng VieNeu Turbo BF16 • ${duration} ms • ${output.length()} byte."
         setProgressAsync(Data.Builder().putInt("progress", 100).putString("message", message).build())
         return Data.Builder().putString("message", message)
             .putString("job_action", ACTION_TTS_SAMPLE)
-            .putString("output_path", output.absolutePath).build()
+            .putString("output_path", output.absolutePath)
+            .putLong("audio_duration_ms", duration)
+            .putLong("audio_bytes", output.length()).build()
     }
 
     private fun runSubtitleExport(): Data {
