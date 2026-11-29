@@ -29,6 +29,7 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
                 ACTION_DOWNLOAD_ASR_MODEL -> runDownloadAsrModel()
                 ACTION_ASR_TRANSLATE_DIALOGUE -> runAsrAndTranslateDialogue()
                 ACTION_TTS_SAMPLE -> runTtsSample()
+                ACTION_TTS_DIALOGUE -> runDialogueTts()
                 ACTION_EXPORT_SUBTITLES -> runSubtitleExport()
                 ACTION_SPLIT -> runSplit()
                 ACTION_MERGE -> runMerge(readUriStrings())
@@ -215,6 +216,66 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
             .putLong("audio_bytes", output.length()).build()
     }
 
+    private fun runDialogueTts(): Data {
+        val timelinePath = inputData.getString(KEY_TIMELINE_PATH)?.takeIf { it.isNotBlank() }
+            ?: error("Thiếu timeline lời thoại để tạo giọng.")
+        val timelineFile = File(timelinePath)
+        require(timelineFile.isFile) { "Không tìm thấy timeline lời thoại." }
+        val segments = DialogueTimelineCodec.fromJson(
+            JSONObject(timelineFile.readText(Charsets.UTF_8))
+        )
+        require(segments.isNotEmpty()) { "Timeline chưa có câu dịch hợp lệ." }
+        setProgressAsync(Data.Builder().putInt("progress", 3)
+            .putString("message", "Đang chuẩn bị mô hình VieNeu Turbo BF16…").build())
+        val installed = VieNeuModelStore(applicationContext).ensureInstalled({ isStopped }) { percent, message ->
+            setProgressAsync(Data.Builder().putInt("progress", percent * 55 / 100)
+                .putString("message", message).build())
+            setForegroundAsync(foregroundInfo("$percent% • $message"))
+        }
+        if (isStopped) throw InterruptedException("Tác vụ đã dừng.")
+        val root = File(applicationContext.filesDir, "dialogue_audio").apply { mkdirs() }
+        val outputDirectory = File(root, "tts_${System.currentTimeMillis()}").apply { mkdirs() }
+        val engine = VietnameseTtsEngine(applicationContext, installed)
+        val wavFiles = try {
+            setProgressAsync(Data.Builder().putInt("progress", 60)
+                .putString("message", "VieNeu đang tạo ${segments.size} câu WAV riêng biệt…").build())
+            engine.synthesizeSentences(segments.map { it.translatedText }, outputDirectory)
+        } finally {
+            engine.close()
+        }
+        require(wavFiles.size == segments.size) { "Số WAV tạo ra không khớp số câu thoại." }
+        val items = org.json.JSONArray()
+        var totalAudioMs = 0L
+        wavFiles.forEachIndexed { index, wav ->
+            val duration = engine.readWavDurationMs(wav)
+            totalAudioMs += duration
+            val segment = segments[index]
+            items.put(JSONObject()
+                .put("segmentId", segment.id)
+                .put("startMs", segment.startMs)
+                .put("endMs", segment.endMs)
+                .put("translatedText", segment.translatedText)
+                .put("wavPath", wav.absolutePath)
+                .put("wavDurationMs", duration))
+        }
+        val manifest = File(outputDirectory, "tts_timeline.json")
+        manifest.writeText(JSONObject()
+            .put("schemaVersion", 1)
+            .put("engine", "VieNeu Turbo BF16 + SEA-G2P")
+            .put("sampleRate", 48000)
+            .put("segmentCount", segments.size)
+            .put("totalAudioMs", totalAudioMs)
+            .put("items", items).toString(2), Charsets.UTF_8)
+        val message = "Đã tạo ${wavFiles.size} tệp WAV riêng theo từng câu bằng VieNeu Turbo. Tổng thời lượng giọng: ${totalAudioMs} ms."
+        setProgressAsync(Data.Builder().putInt("progress", 100).putString("message", message).build())
+        return Data.Builder().putString("message", message)
+            .putString("job_action", ACTION_TTS_DIALOGUE)
+            .putString("tts_manifest_path", manifest.absolutePath)
+            .putString("output_path", outputDirectory.absolutePath)
+            .putInt("segment_count", wavFiles.size)
+            .putLong("audio_duration_ms", totalAudioMs).build()
+    }
+
     private fun runSubtitleExport(): Data {
         val uri = inputData.getString(KEY_URI)?.let(Uri::parse) ?: error("Thiếu video nguồn.")
         val timelinePath = inputData.getString(KEY_TIMELINE_PATH)?.takeIf { it.isNotBlank() }
@@ -281,6 +342,7 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
         const val ACTION_OCR_BATCH = "ocr_batch"
         const val ACTION_OCR_TRANSLATE = "ocr_translate"
         const val ACTION_TTS_SAMPLE = "tts_sample"
+        const val ACTION_TTS_DIALOGUE = "tts_dialogue"
         const val ACTION_DOWNLOAD_ASR_MODEL = "download_asr_model"
         const val ACTION_ASR_TRANSLATE_DIALOGUE = "asr_translate_dialogue"
         const val ACTION_SPLIT = "split"
