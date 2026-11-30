@@ -320,7 +320,8 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
         require(segments.isNotEmpty()) { "Timeline chưa có câu dịch hợp lệ." }
         setProgressAsync(Data.Builder().putInt("progress", progressStart + 3 * progressSpan / 100)
             .putString("message", "Đang chuẩn bị mô hình VieNeu Turbo BF16…").build())
-        val installed = VieNeuModelStore(applicationContext).ensureInstalled({ isStopped }) { percent, message ->
+        val selectedVoiceId = VoiceSubtitleSettingsStore.load(applicationContext).voiceId
+        val installed = VieNeuModelStore(applicationContext).ensureInstalled(selectedVoiceId, { isStopped }) { percent, message ->
             setProgressAsync(Data.Builder().putInt("progress", progressStart + percent * 55 * progressSpan / 10000)
                 .putString("message", message).build())
             setForegroundAsync(foregroundInfo("$percent% • $message"))
