@@ -54,25 +54,77 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
         setProgressAsync(Data.Builder().putInt("progress", 1)
             .putString("message", "Bắt đầu quy trình tự động: nhận dạng lời thoại…").build())
         val dialogue = runAsrAndTranslateDialogue(uri)
-        val timelinePath = dialogue.getString("timeline_path")
+        val speechTimelinePath = dialogue.getString("timeline_path")
             ?: error("Không tạo được bản dịch lời thoại.")
-        setProgressAsync(Data.Builder().putInt("progress", 38)
-            .putString("message", "Đã dịch lời thoại. Đang tạo giọng đọc tiếng Việt…").build())
-        val tts = runDialogueTts(timelinePath)
+
+        setProgressAsync(Data.Builder().putInt("progress", 40)
+            .putString("message", "Đã nhận dạng lời thoại. Đang quét và dịch chữ xuất hiện trên hình…").build())
+        val ocrTimeline = runOcrAndTranslateForOneTap(uri)
+        val combinedTimeline = mergeTimelineFiles(speechTimelinePath, ocrTimeline)
+
+        setProgressAsync(Data.Builder().putInt("progress", 60)
+            .putString("message", "Đã dịch lời thoại và chữ trên hình. Đang tạo giọng đọc VieNeu…").build())
+        val tts = runDialogueTts(speechTimelinePath, progressStart = 60, progressSpan = 15)
         val manifestPath = tts.getString("tts_manifest_path")
             ?: error("Không tạo được giọng đọc VieNeu.")
-        setProgressAsync(Data.Builder().putInt("progress", 62)
-            .putString("message", "Đã tạo giọng đọc. Đang xóa chữ Trung và xuất video…").build())
-        val exported = runDialogueFullExport(uri, timelinePath, manifestPath)
+
+        setProgressAsync(Data.Builder().putInt("progress", 76)
+            .putString("message", "Đang xóa chữ Trung theo từng khung hình, ghép phụ đề và xuất MP4…").build())
+        val exported = runDialogueFullExport(
+            uri, combinedTimeline.absolutePath, manifestPath,
+            progressStart = 76, progressSpan = 23
+        )
+        setProgressAsync(Data.Builder().putInt("progress", 100)
+            .putString("message", "Đã hoàn tất xử lý tự động và kiểm tra MP4 đầu ra.").build())
         return Data.Builder()
             .putString("job_action", ACTION_ONE_TAP)
-            .putString("message", "Đã hoàn tất quy trình tự động: nhận dạng, dịch, giọng VieNeu, xóa chữ Trung và xuất MP4. " +
+            .putString("message", "Đã hoàn tất quy trình tự động: nhận dạng và dịch lời thoại, dịch chữ trên hình, giọng VieNeu, xóa chữ Trung và xuất MP4. " +
                 (exported.getString("message") ?: ""))
             .putString("output_path", exported.getString("output_path"))
             .putLong("output_duration_ms", exported.getLong("output_duration_ms", 0L))
             .putBoolean("output_has_audio", exported.getBoolean("output_has_audio", false))
             .putInt("voice_count", exported.getInt("voice_count", 0))
             .build()
+    }
+
+    /** OCR and translate visible Chinese text as part of the same one-tap job. */
+    private fun runOcrAndTranslateForOneTap(uri: Uri): File {
+        val scan = FrameTextScanner(applicationContext).scan(uri) { percent, message ->
+            val overall = 40 + percent * 8 / 100
+            setProgressAsync(Data.Builder().putInt("progress", overall)
+                .putString("message", message).build())
+            setForegroundAsync(foregroundInfo("$overall% • $message"))
+        }
+        require(TextRemovalReportCodec.hasGlyphData(scan.tracks)) {
+            "Không tách được nét chữ Trung Quốc thành ký tự; dừng để tránh xóa nhầm nền video."
+        }
+        OnDeviceTextTranslator(applicationContext).translateReport(scan.reportFile) { percent, message ->
+            val overall = 48 + percent * 7 / 100
+            setProgressAsync(Data.Builder().putInt("progress", overall)
+                .putString("message", message).build())
+            setForegroundAsync(foregroundInfo("$overall% • $message"))
+        }
+        val timeline = TranslatedOcrTimelineBuilder.build(applicationContext, scan.reportFile)
+        val prefs = applicationContext.getSharedPreferences("dichvideo", Context.MODE_PRIVATE)
+        prefs.edit()
+            .putString("latest_ocr_report_path", scan.reportFile.absolutePath)
+            .putString("latest_ocr_source_uri", uri.toString())
+            .apply()
+        setProgressAsync(Data.Builder().putInt("progress", 57)
+            .putString("message", "Đã tạo phụ đề cho chữ Trung xuất hiện trên hình.").build())
+        return timeline
+    }
+
+    /** Combines spoken subtitles with translated on-screen text; only spoken items get TTS. */
+    private fun mergeTimelineFiles(speechPath: String, ocrTimeline: File): File {
+        val speech = DialogueTimelineCodec.fromJson(JSONObject(File(speechPath).readText(Charsets.UTF_8)))
+        val onScreen = DialogueTimelineCodec.fromJson(JSONObject(ocrTimeline.readText(Charsets.UTF_8)))
+        val combined = DialogueTimelineMerger.merge(speech, onScreen)
+        require(combined.isNotEmpty()) { "Không có phụ đề hợp lệ để ghép vào video." }
+        val directory = File(applicationContext.filesDir, "dialogue_timelines").apply { mkdirs() }
+        val output = File(directory, "combined_${System.currentTimeMillis()}.json")
+        output.writeText(DialogueTimelineCodec.toJson(combined).toString(2), Charsets.UTF_8)
+        return output
     }
 
     private fun readUriStrings(): List<String> {
@@ -255,7 +307,9 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
 
     private fun runDialogueTts(
         timelinePath: String = inputData.getString(KEY_TIMELINE_PATH)?.takeIf { it.isNotBlank() }
-            ?: error("Thiếu timeline lời thoại để tạo giọng.")
+            ?: error("Thiếu timeline lời thoại để tạo giọng."),
+        progressStart: Int = 0,
+        progressSpan: Int = 100
     ): Data {
         val timelineFile = File(timelinePath)
         require(timelineFile.isFile) { "Không tìm thấy timeline lời thoại." }
@@ -263,10 +317,10 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
             JSONObject(timelineFile.readText(Charsets.UTF_8))
         )
         require(segments.isNotEmpty()) { "Timeline chưa có câu dịch hợp lệ." }
-        setProgressAsync(Data.Builder().putInt("progress", 3)
+        setProgressAsync(Data.Builder().putInt("progress", progressStart + 3 * progressSpan / 100)
             .putString("message", "Đang chuẩn bị mô hình VieNeu Turbo BF16…").build())
         val installed = VieNeuModelStore(applicationContext).ensureInstalled({ isStopped }) { percent, message ->
-            setProgressAsync(Data.Builder().putInt("progress", percent * 55 / 100)
+            setProgressAsync(Data.Builder().putInt("progress", progressStart + percent * 55 * progressSpan / 10000)
                 .putString("message", message).build())
             setForegroundAsync(foregroundInfo("$percent% • $message"))
         }
@@ -275,7 +329,7 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
         val outputDirectory = File(root, "tts_${System.currentTimeMillis()}").apply { mkdirs() }
         val engine = VietnameseTtsEngine(applicationContext, installed)
         val wavFiles = try {
-            setProgressAsync(Data.Builder().putInt("progress", 60)
+            setProgressAsync(Data.Builder().putInt("progress", progressStart + 60 * progressSpan / 100)
                 .putString("message", "VieNeu đang tạo ${segments.size} câu WAV riêng biệt…").build())
             engine.synthesizeSentences(segments.map { it.translatedText }, outputDirectory)
         } finally {
@@ -306,7 +360,7 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
             .put("totalAudioMs", totalAudioMs)
             .put("items", items).toString(2), Charsets.UTF_8)
         val message = "Đã tạo ${wavFiles.size} tệp WAV riêng theo từng câu bằng VieNeu Turbo. Tổng thời lượng giọng: ${totalAudioMs} ms."
-        setProgressAsync(Data.Builder().putInt("progress", 100).putString("message", message).build())
+        setProgressAsync(Data.Builder().putInt("progress", progressStart + progressSpan).putString("message", message).build())
         return Data.Builder().putString("message", message)
             .putString("job_action", ACTION_TTS_DIALOGUE)
             .putString("tts_manifest_path", manifest.absolutePath)
@@ -321,7 +375,9 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
         timelinePath: String = inputData.getString(KEY_TIMELINE_PATH)?.takeIf { it.isNotBlank() }
             ?: error("Thiếu timeline phụ đề."),
         ttsPath: String = inputData.getString(KEY_TTS_MANIFEST_PATH)?.takeIf { it.isNotBlank() }
-            ?: error("Chưa có danh sách WAV VieNeu theo từng câu.")
+            ?: error("Chưa có danh sách WAV VieNeu theo từng câu."),
+        progressStart: Int = 24,
+        progressSpan: Int = 71
     ): Data {
         val musicUri = inputData.getString(KEY_MUSIC_URI)?.takeIf { it.isNotBlank() }?.let(Uri::parse)
         val settings = VoiceSubtitleSettingsStore.load(applicationContext)
@@ -338,7 +394,7 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
             textRemovalTracks = textAssets.first,
             lamaModelFile = textAssets.second
         ) { percent, message ->
-            val overall = 24 + percent * 71 / 100
+            val overall = progressStart + percent * progressSpan / 100
             setProgressAsync(Data.Builder().putInt("progress", overall).putString("message", message).build())
             setForegroundAsync(foregroundInfo("$overall% • $message"))
         }
