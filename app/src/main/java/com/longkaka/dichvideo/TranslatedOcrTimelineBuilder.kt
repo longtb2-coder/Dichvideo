@@ -41,7 +41,6 @@ object TranslatedOcrTimelineBuilder {
                 )
                 TimedTextBox(timeMs, box).takeIf { it.isValid() }
             }.sortedBy { it.timeMs }
-            val boxes = timedBoxes.map { it.box }
             val box = timedBoxes.firstOrNull()?.box
             val end = min(duration, max(first + 500L, last + frameStep * 2))
             if (end > first) segments += TimedDialogueSegment(
