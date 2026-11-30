@@ -145,3 +145,17 @@ Giới hạn còn lại:
 2. Kiểm tra APK build, chữ ký trùng bản phát hành và phát hành APK thử nếu đủ điều kiện.
 3. Hoàn thiện việc hợp nhất dịch chữ trên hình vào pipeline tự động, không yêu cầu người dùng chạy từng công cụ.
 4. Chạy video mẫu thực tế và đánh giá đầu ra trước khi tuyên bố hoàn thành.
+
+## 11. Cập nhật 30/11/2026 — chống tải VieNeu trùng lặp
+
+### Mã nguồn đã cập nhật
+- 799db1d4bf9e90bb19f0c1e99d7f0df07d9ecc66: nút tải giọng kiểm tra gói VieNeu/giọng đã có trên máy; nếu đủ tệp theo kích thước đã xác minh thì không tạo lượt tải mới. Tác vụ cài đặt + tạo giọng mẫu dùng WorkManager unique work với chính sách KEEP, nhấn lặp khi tác vụ đang chạy không xếp thêm tác vụ tải trùng.
+- 4f9b0c433ee12011a05d2aa9926cd2efd4dc7cfe: thêm VieNeuModelStore.isInstalled() để kiểm tra nhanh model, từ điển và hai tệp dữ liệu giọng đã chọn.
+- CI Android mới: https://github.com/longtb2-coder/Dichvideo/actions/runs/46399838170, đang chờ bắt đầu tại thời điểm cập nhật hồ sơ.
+- Thay đổi này mới được ghi vào main; chưa có APK mới và chưa kiểm tra trên điện thoại.
+
+### Phạm vi và giới hạn
+- Model + từ điển vẫn được kiểm tra SHA-256 khi tải lần đầu; các tệp tải hợp lệ được giữ trong bộ nhớ riêng của ứng dụng để dùng lại.
+- Đổi sang giọng chưa tải sẽ tải dữ liệu giọng đó; không tải lại model/từ điển nếu đã đủ.
+- Kiểm tra isInstalled() dùng kích thước tệp để tránh đọc/hash hàng trăm MB ngay trên luồng giao diện. Việc xác minh nội dung vẫn nằm trong luồng tải/cài đặt.
+- Cần đợi CI xác nhận biên dịch và kiểm thử; sau đó kiểm tra lại trạng thái tác vụ trùng và khả năng dùng lại gói đã tải trên máy thật.
