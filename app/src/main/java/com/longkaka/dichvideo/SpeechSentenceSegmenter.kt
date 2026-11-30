@@ -7,7 +7,7 @@ data class RawSpeechSentence(val id: String, val startMs: Long, val endMs: Long,
 /** Converts SenseVoice token timestamps into readable sentence-sized cues. */
 object SpeechSentenceSegmenter {
     private val sentenceEnd = Regex("[。！？!?；;]")
-    private const val MAX_SENTENCE_CHARS = 30
+    private const val MAX_SENTENCE_CHARS = 60
     private const val MAX_SILENCE_GAP_MS = 850L
     private const val TAIL_MS = 420L
 
