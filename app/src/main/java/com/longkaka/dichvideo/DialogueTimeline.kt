@@ -21,6 +21,13 @@ data class NormalizedTextBox(
         right > left && bottom > top
 }
 
+data class TimedTextBox(
+    val timeMs: Long,
+    val box: NormalizedTextBox
+) {
+    fun isValid(): Boolean = timeMs >= 0L && box.isValid()
+}
+
 data class TimedDialogueSegment(
     val id: String,
     val startMs: Long,
@@ -29,7 +36,8 @@ data class TimedDialogueSegment(
     val translatedText: String,
     val speakerId: String? = null,
     val contentType: DialogueContentType = DialogueContentType.SPOKEN_DIALOGUE,
-    val sourceBox: NormalizedTextBox? = null
+    val sourceBox: NormalizedTextBox? = null,
+    val sourceBoxSamples: List<TimedTextBox> = emptyList()
 ) {
     fun isUsable(): Boolean = id.isNotBlank() && startMs >= 0L && endMs > startMs &&
         translatedText.isNotBlank()
@@ -41,8 +49,27 @@ data class SubtitleCue(
     val endMs: Long,
     val text: String,
     val placement: SubtitlePlacement,
-    val sourceBox: NormalizedTextBox?
-)
+    val sourceBox: NormalizedTextBox?,
+    val sourceBoxSamples: List<TimedTextBox> = emptyList()
+) {
+    /** Interpolate the OCR box at the actual video presentation timestamp. */
+    fun boxAt(timeMs: Long): NormalizedTextBox? {
+        val samples = sourceBoxSamples.filter { it.isValid() }.sortedBy { it.timeMs }
+        if (samples.isEmpty()) return sourceBox?.takeIf { it.isValid() }
+        val before = samples.lastOrNull { it.timeMs <= timeMs }
+        val after = samples.firstOrNull { it.timeMs >= timeMs }
+        if (before == null) return after?.box
+        if (after == null || before.timeMs == after.timeMs) return before.box
+        val t = ((timeMs - before.timeMs).toDouble() /
+            (after.timeMs - before.timeMs).toDouble()).coerceIn(0.0, 1.0).toFloat()
+        return NormalizedTextBox(
+            before.box.left + (after.box.left - before.box.left) * t,
+            before.box.top + (after.box.top - before.box.top) * t,
+            before.box.right + (after.box.right - before.box.right) * t,
+            before.box.bottom + (after.box.bottom - before.box.bottom) * t
+        ).takeIf { it.isValid() }
+    }
+}
 
 object DialogueTimelineCodec {
     const val SCHEMA_VERSION = 1
@@ -62,6 +89,15 @@ object DialogueTimelineCodec {
                 item.put("sourceBox", JSONObject()
                     .put("left", box.left.toDouble()).put("top", box.top.toDouble())
                     .put("right", box.right.toDouble()).put("bottom", box.bottom.toDouble()))
+            }
+            if (segment.sourceBoxSamples.isNotEmpty()) {
+                val samples = JSONArray()
+                segment.sourceBoxSamples.filter { it.isValid() }.sortedBy { it.timeMs }.forEach { sample ->
+                    samples.put(JSONObject().put("timeMs", sample.timeMs).put("box", JSONObject()
+                        .put("left", sample.box.left.toDouble()).put("top", sample.box.top.toDouble())
+                        .put("right", sample.box.right.toDouble()).put("bottom", sample.box.bottom.toDouble())))
+                }
+                item.put("sourceBoxSamples", samples)
             }
             items.put(item)
         }
@@ -84,6 +120,19 @@ object DialogueTimelineCodec {
                     it.optDouble("bottom", Double.NaN).toFloat()
                 )
             }?.takeIf { it.isValid() }
+            val timedBoxes = item.optJSONArray("sourceBoxSamples")?.let { array ->
+                (0 until array.length()).mapNotNull { sampleIndex ->
+                    val sample = array.optJSONObject(sampleIndex) ?: return@mapNotNull null
+                    val b = sample.optJSONObject("box") ?: return@mapNotNull null
+                    val timedBox = TimedTextBox(sample.optLong("timeMs", -1L), NormalizedTextBox(
+                        b.optDouble("left", Double.NaN).toFloat(),
+                        b.optDouble("top", Double.NaN).toFloat(),
+                        b.optDouble("right", Double.NaN).toFloat(),
+                        b.optDouble("bottom", Double.NaN).toFloat()
+                    ))
+                    timedBox.takeIf { it.isValid() }
+                }.sortedBy { it.timeMs }
+            } ?: emptyList()
             TimedDialogueSegment(
                 id = item.optString("id"),
                 startMs = item.optLong("startMs", -1L),
@@ -92,7 +141,8 @@ object DialogueTimelineCodec {
                 translatedText = item.optString("translatedText"),
                 speakerId = item.optString("speakerId").takeIf { it.isNotBlank() },
                 contentType = type,
-                sourceBox = box
+                sourceBox = box,
+                sourceBoxSamples = timedBoxes
             ).takeIf { it.isUsable() }
         }.sortedBy { it.startMs }
     }
@@ -112,7 +162,8 @@ object DialogueTimelinePlanner {
                 SubtitlePlacement.ORIGINAL_BOX else SubtitlePlacement.BOTTOM
         }
         SubtitleCue(segment.id, segment.startMs, segment.endMs, segment.translatedText, placement,
-            segment.sourceBox?.takeIf { placement == SubtitlePlacement.ORIGINAL_BOX && it.isValid() })
+            segment.sourceBox?.takeIf { placement == SubtitlePlacement.ORIGINAL_BOX && it.isValid() },
+            segment.sourceBoxSamples.filter { it.isValid() }.takeIf { placement == SubtitlePlacement.ORIGINAL_BOX }.orEmpty())
     }
 
     fun decideTtsTiming(slotDurationMs: Long, generatedAudioDurationMs: Long): TtsTimingAction {
