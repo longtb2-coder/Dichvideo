@@ -679,7 +679,7 @@ class MainActivity : AppCompatActivity() {
                         it.state == androidx.work.WorkInfo.State.ENQUEUED ||
                         it.state == androidx.work.WorkInfo.State.BLOCKED
                 }
-                val latest = active ?: infos.maxByOrNull { it.enqueueTime }
+                val latest = active ?: infos.firstOrNull()
                 if (latest != null) renderBackgroundJobInfo(latest)
             }
     }
