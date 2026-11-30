@@ -27,24 +27,22 @@ object TranslatedOcrTimelineBuilder {
             val first = track.optLong("firstSeenMs", -1L)
             val last = track.optLong("lastSeenMs", -1L)
             if (first < 0L || last < first) continue
-            val boxes = (0 until samples.length()).mapNotNull { index ->
+            val timedBoxes = (0 until samples.length()).mapNotNull { index ->
                 val sample = samples.optJSONObject(index) ?: return@mapNotNull null
                 val width = sample.optDouble("frameWidth", 0.0)
                 val height = sample.optDouble("frameHeight", 0.0)
-                if (width <= 0.0 || height <= 0.0) return@mapNotNull null
-                NormalizedTextBox(
+                val timeMs = sample.optLong("timeMs", -1L)
+                if (width <= 0.0 || height <= 0.0 || timeMs < 0L) return@mapNotNull null
+                val box = NormalizedTextBox(
                     (sample.optDouble("left") / width).toFloat(),
                     (sample.optDouble("top") / height).toFloat(),
                     (sample.optDouble("right") / width).toFloat(),
                     (sample.optDouble("bottom") / height).toFloat()
-                ).takeIf { it.isValid() }
-            }
-            val box = if (boxes.isEmpty()) null else NormalizedTextBox(
-                boxes.map { it.left }.average().toFloat(),
-                boxes.map { it.top }.average().toFloat(),
-                boxes.map { it.right }.average().toFloat(),
-                boxes.map { it.bottom }.average().toFloat()
-            ).takeIf { it.isValid() }
+                )
+                TimedTextBox(timeMs, box).takeIf { it.isValid() }
+            }.sortedBy { it.timeMs }
+            val boxes = timedBoxes.map { it.box }
+            val box = timedBoxes.firstOrNull()?.box
             val end = min(duration, max(first + 500L, last + frameStep * 2))
             if (end > first) segments += TimedDialogueSegment(
                 id = "ocr_track_${track.optString("id", i.toString())}",
@@ -53,7 +51,8 @@ object TranslatedOcrTimelineBuilder {
                 sourceText = track.optString("text"),
                 translatedText = translated,
                 contentType = DialogueContentType.ON_SCREEN_TEXT,
-                sourceBox = box
+                sourceBox = box,
+                sourceBoxSamples = timedBoxes
             )
         }
         require(segments.isNotEmpty()) { "Không có vùng chữ nào đã dịch để tạo phụ đề." }
