@@ -390,10 +390,15 @@ class MainActivity : AppCompatActivity() {
             }
         })
         addAction("TẢI MÔ HÌNH + TẠO GIỌNG MẪU VIE NEU TURBO BF16", {
-            enqueueBackgroundJob(
-                Data.Builder().putString(MediaJobWorker.KEY_ACTION, MediaJobWorker.ACTION_TTS_SAMPLE).build(),
-                "Đã đưa tác vụ tạo giọng đọc thử vào hàng đợi nền."
-            )
+            val voiceId = VoiceSubtitleSettingsStore.load(applicationContext).voiceId
+            if (VieNeuModelStore(applicationContext).isInstalled(voiceId)) {
+                status.text = "Gói VieNeu và giọng đã chọn đã có sẵn trên máy. Không cần tải lại; hãy bấm NGHE GIỌNG ĐỌC MẪU VỪA TẠO nếu đã có bản nghe thử."
+            } else {
+                enqueueBackgroundJob(
+                    Data.Builder().putString(MediaJobWorker.KEY_ACTION, MediaJobWorker.ACTION_TTS_SAMPLE).build(),
+                    "Đang kiểm tra và tải phần VieNeu còn thiếu. Nếu bấm thêm lần nữa, ứng dụng sẽ không tạo tác vụ tải trùng."
+                )
+            }
         })
         addAction("NGHE GIỌNG ĐỌC MẪU VỪA TẠO", { playTtsPreview() })
         addAction("CHỌN KIỂU PHỤ ĐỀ", { chooseSubtitleMode(settings.subtitleMode) })
@@ -690,16 +695,37 @@ class MainActivity : AppCompatActivity() {
             .addTag("dichvideo_media_job")
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .build()
-        WorkManager.getInstance(applicationContext).enqueueUniqueWork("dichvideo_media_queue", ExistingWorkPolicy.APPEND_OR_REPLACE, request)
+        val workManager = WorkManager.getInstance(applicationContext)
+        val isVoiceSample = data.getString(MediaJobWorker.KEY_ACTION) == MediaJobWorker.ACTION_TTS_SAMPLE
+        if (isVoiceSample) {
+            val uniqueName = "dichvideo_vieneu_install_and_sample"
+            workManager.enqueueUniqueWork(uniqueName, ExistingWorkPolicy.KEEP, request)
+            status.text = message
+            progress.visibility = android.view.View.VISIBLE
+            progress.isIndeterminate = true
+            workManager.getWorkInfosForUniqueWorkLiveData(uniqueName).observe(this) { infos ->
+                val info = infos.firstOrNull { it.state == androidx.work.WorkInfo.State.RUNNING }
+                    ?: infos.firstOrNull { it.state == androidx.work.WorkInfo.State.ENQUEUED || it.state == androidx.work.WorkInfo.State.BLOCKED }
+                    ?: infos.firstOrNull()
+                renderBackgroundJobInfo(info)
+            }
+            return
+        }
+        workManager.enqueueUniqueWork("dichvideo_media_queue", ExistingWorkPolicy.APPEND_OR_REPLACE, request)
         status.text = message
         if (::scanResultText.isInitialized) {
             scanResultText.text = "Tác vụ được lưu trong hàng đợi Android. Theo dõi thông báo DICHVIDEO AI; mở lại app để tiếp tục quản lý."
         }
         progress.visibility = android.view.View.VISIBLE
         progress.isIndeterminate = true
-        WorkManager.getInstance(applicationContext).getWorkInfoByIdLiveData(request.id).observe(this) { info ->
-            if (info == null) return@observe
-            when (info.state) {
+        workManager.getWorkInfoByIdLiveData(request.id).observe(this) { info ->
+            renderBackgroundJobInfo(info)
+        }
+    }
+
+    private fun renderBackgroundJobInfo(info: androidx.work.WorkInfo?) {
+        if (info == null) return
+        when (info.state) {
                 androidx.work.WorkInfo.State.RUNNING -> {
                     progress.isIndeterminate = false
                     progress.progress = info.progress.getInt("progress", 0)
@@ -747,7 +773,6 @@ class MainActivity : AppCompatActivity() {
                     status.text = "Tác vụ nền đã bị hủy."
                 }
                 else -> status.text = "Tác vụ đang chờ hệ thống chạy…"
-            }
         }
     }
 
