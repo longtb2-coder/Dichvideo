@@ -133,3 +133,14 @@ object DialogueTimelinePlanner {
 
     fun durationMs(startMs: Long, endMs: Long): Long = max(0L, endMs - startMs)
 }
+
+/** Merges translated speech and on-screen OCR cues without generating TTS for OCR text. */
+object DialogueTimelineMerger {
+    fun merge(
+        spoken: List<TimedDialogueSegment>,
+        onScreen: List<TimedDialogueSegment>
+    ): List<TimedDialogueSegment> = (spoken + onScreen)
+        .filter { it.isUsable() }
+        .distinctBy { it.id }
+        .sortedWith(compareBy<TimedDialogueSegment> { it.startMs }.thenBy { it.endMs }.thenBy { it.id })
+}
