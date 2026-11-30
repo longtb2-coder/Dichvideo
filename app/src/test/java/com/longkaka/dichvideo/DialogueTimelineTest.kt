@@ -63,4 +63,31 @@ class DialogueTimelineTest {
         assertEquals(TtsTimingAction.REWRITE_TRANSLATION, DialogueTimelinePlanner.decideTtsTiming(2000, 2600))
         assertEquals(1.15f, DialogueTimelinePlanner.recommendedSpeed(1000, 3000), 0.001f)
     }
+
+    @Test fun movingOnScreenSubtitleInterpolatesBetweenOcrSamples() {
+        val moving = sign.copy(
+            sourceBox = NormalizedTextBox(0.1f, 0.1f, 0.3f, 0.2f),
+            sourceBoxSamples = listOf(
+                TimedTextBox(1000L, NormalizedTextBox(0.1f, 0.1f, 0.3f, 0.2f)),
+                TimedTextBox(2000L, NormalizedTextBox(0.5f, 0.3f, 0.7f, 0.4f))
+            )
+        )
+        val cue = DialogueTimelinePlanner.buildSubtitleCues(listOf(moving), SubtitleMode.SMART_HYBRID).single()
+        val halfway = cue.boxAt(1500L)
+        assertEquals(0.3f, halfway!!.left, 0.0001f)
+        assertEquals(0.2f, halfway.top, 0.0001f)
+        assertEquals(0.5f, halfway.right, 0.0001f)
+        assertEquals(0.3f, halfway.bottom, 0.0001f)
+    }
+
+    @Test fun movingBoxSamplesSurviveTimelineJsonRoundTrip() {
+        val moving = sign.copy(sourceBoxSamples = listOf(
+            TimedTextBox(2500L, NormalizedTextBox(0.2f, 0.1f, 0.5f, 0.2f)),
+            TimedTextBox(3500L, NormalizedTextBox(0.4f, 0.2f, 0.7f, 0.3f))
+        ))
+        val decoded = DialogueTimelineCodec.fromJson(DialogueTimelineCodec.toJson(listOf(moving))).single()
+        assertEquals(2, decoded.sourceBoxSamples.size)
+        assertEquals(moving.sourceBoxSamples, decoded.sourceBoxSamples)
+    }
+
 }
