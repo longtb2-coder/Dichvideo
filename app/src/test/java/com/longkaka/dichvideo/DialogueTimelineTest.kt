@@ -41,6 +41,22 @@ class DialogueTimelineTest {
         assertTrue(decoded.all { it.isUsable() })
     }
 
+
+    @Test fun mergerKeepsSpeechAndOnScreenCuesChronological() {
+        val merged = DialogueTimelineMerger.merge(listOf(dialogue), listOf(sign))
+        assertEquals(listOf("d1", "s1"), merged.map { it.id })
+        assertEquals(DialogueContentType.SPOKEN_DIALOGUE, merged[0].contentType)
+        assertEquals(DialogueContentType.ON_SCREEN_TEXT, merged[1].contentType)
+    }
+
+    @Test fun mergerDropsInvalidAndDuplicateIds() {
+        val duplicate = dialogue.copy(translatedText = "Bản trùng")
+        val invalid = sign.copy(endMs = sign.startMs)
+        val merged = DialogueTimelineMerger.merge(listOf(dialogue, invalid), listOf(duplicate))
+        assertEquals(1, merged.size)
+        assertEquals("Xin chào", merged.single().translatedText)
+    }
+
     @Test fun timingUsesMeasuredTtsDurationAndAvoidsExtremeSpeed() {
         assertEquals(TtsTimingAction.KEEP_NORMAL, DialogueTimelinePlanner.decideTtsTiming(2000, 1800))
         assertEquals(TtsTimingAction.ADJUST_SPEED, DialogueTimelinePlanner.decideTtsTiming(2000, 2200))
