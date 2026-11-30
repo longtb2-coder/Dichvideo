@@ -130,7 +130,7 @@ class VieNeuModelStore(context: Context) {
             }
         }
         throw IllegalStateException(
-            "Không tải hoàn chỉnh được $label sau 4 lần thử. Tệp tạm hiện có \${part.length()}/$expectedBytes byte. " +
+            "Không tải hoàn chỉnh được $label sau 4 lần thử. Tệp tạm hiện có " + part.length() + "/" + expectedBytes + " byte. " +
                 (lastError?.message ?: "Vui lòng thử lại khi mạng ổn định."),
             lastError
         )
