@@ -43,7 +43,8 @@ class SpeechSentenceSegmenterTest {
 
         val sentences = SpeechSentenceSegmenter.split(transcript)
 
-        assertTrue(sentences.size >= 3)
+        assertEquals(2, sentences.size)
+        assertEquals(listOf(60, 5), sentences.map { it.text.length })
         assertEquals(65, sentences.sumOf { it.text.length })
     }
 }
