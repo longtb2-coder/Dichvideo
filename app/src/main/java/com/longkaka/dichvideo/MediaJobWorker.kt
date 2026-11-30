@@ -38,6 +38,13 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
                 else -> return Result.failure()
             }
             Result.success(output)
+        } catch (memory: OutOfMemoryError) {
+            // Do not let a recoverable allocation failure escape WorkManager and kill the app process.
+            System.gc()
+            Result.failure(Data.Builder()
+                .putString("error_type", "OUT_OF_MEMORY")
+                .putString("error", "Thiết bị không đủ bộ nhớ cho khung hình đang xử lý. Tác vụ đã dừng an toàn; hãy thử video ngắn hơn hoặc giảm độ phân giải.")
+                .build())
         } catch (e: Exception) {
             Result.failure(Data.Builder().putString("error", e.message ?: "Tác vụ nền thất bại").build())
         }
