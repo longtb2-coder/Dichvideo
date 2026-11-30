@@ -554,7 +554,7 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
         ensureNotificationChannel().notify(NOTIFICATION_ID + 1, notification)
     }
 
-    private fun foregroundInfo(text: String, ongoing: Boolean): ForegroundInfo {
+    private fun foregroundInfo(text: String, ongoing: Boolean = true): ForegroundInfo {
         val notification: Notification = NotificationCompat.Builder(applicationContext, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle("DICHVIDEO AI đang chạy")
