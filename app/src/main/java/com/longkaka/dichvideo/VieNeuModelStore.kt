@@ -52,43 +52,88 @@ class VieNeuModelStore(context: Context) {
         if (target.isFile && target.length() == expectedBytes && sha256(target) == expectedSha) return target
         target.delete()
         val part = File(target.parentFile, target.name + ".part")
-        part.delete()
-        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 20000
-            readTimeout = 60000
-            instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "DICHVIDEO-AI/1.0")
-        }
-        try {
-            connection.connect()
-            check(connection.responseCode in 200..299) { "Không tải được $label (HTTP ${connection.responseCode})." }
-            val total = connection.contentLengthLong.takeIf { it > 0L } ?: expectedBytes
-            connection.inputStream.use { input ->
-                FileOutputStream(part).use { output ->
-                    val buffer = ByteArray(1024 * 1024)
-                    var received = 0L
-                    while (true) {
-                        if (isCancelled()) throw InterruptedException("Đã hủy tải $label.")
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        output.write(buffer, 0, count)
-                        received += count
-                        val local = (received * 100 / total.coerceAtLeast(1L)).toInt().coerceIn(0, 100)
-                        progress(base + local * span / 100, "$label: $local%")
-                    }
-                    output.fd.sync()
+        if (part.length() > expectedBytes) part.delete()
+        var lastError: Exception? = null
+
+        // Resume partial downloads: the BF16 model is large and mobile networks may drop.
+        for (attempt in 1..4) {
+            if (isCancelled()) throw InterruptedException("Đã hủy tải $label.")
+            var connection: HttpURLConnection? = null
+            try {
+                val offset = part.length()
+                connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 30000
+                    readTimeout = 90000
+                    instanceFollowRedirects = true
+                    setRequestProperty("User-Agent", "DICHVIDEO-AI/1.1")
+                    if (offset > 0L) setRequestProperty("Range", "bytes=$offset-")
                 }
+                connection.connect()
+                val response = connection.responseCode
+                check(response == HttpURLConnection.HTTP_OK || response == HttpURLConnection.HTTP_PARTIAL) {
+                    "Không tải được $label (HTTP $response, lần $attempt/4)."
+                }
+
+                val append = if (offset > 0L && response == HttpURLConnection.HTTP_PARTIAL) {
+                    val range = connection.getHeaderField("Content-Range")
+                    val rangeStart = Regex("bytes\\s+(\\d+)-", RegexOption.IGNORE_CASE)
+                        .find(range.orEmpty())?.groupValues?.getOrNull(1)?.toLongOrNull()
+                    check(rangeStart == offset) {
+                        "$label: máy chủ trả sai vị trí tiếp tục tải (đã có $offset byte, máy chủ bắt đầu $rangeStart)."
+                    }
+                    true
+                } else {
+                    if (offset > 0L) part.delete()
+                    false
+                }
+
+                val initial = if (append) offset else 0L
+                connection.inputStream.use { input ->
+                    FileOutputStream(part, append).use { output ->
+                        val buffer = ByteArray(256 * 1024)
+                        var received = initial
+                        while (true) {
+                            if (isCancelled()) throw InterruptedException("Đã hủy tải $label.")
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            output.write(buffer, 0, count)
+                            received += count
+                            if (received > expectedBytes) {
+                                throw IllegalStateException("$label nhận vượt dung lượng dự kiến ($received/$expectedBytes byte).")
+                            }
+                            val percent = (received * 100 / expectedBytes).toInt().coerceIn(0, 100)
+                            progress(base + percent * span / 100, "$label: $percent% • lần tải $attempt/4")
+                        }
+                        output.fd.sync()
+                    }
+                }
+
+                check(part.length() == expectedBytes) {
+                    "$label tải chưa đủ hoặc sai kích thước (\${part.length()}/$expectedBytes byte, lần $attempt/4)."
+                }
+                check(sha256(part) == expectedSha) {
+                    "$label tải đủ dung lượng nhưng không khớp SHA-256; đang tải lại."
+                }
+                check(part.renameTo(target)) { "Không thể hoàn tất lưu $label." }
+                return target
+            } catch (e: InterruptedException) {
+                throw e
+            } catch (e: Exception) {
+                lastError = e
+                if (part.length() >= expectedBytes || e.message?.contains("SHA-256") == true ||
+                    e.message?.contains("vượt dung lượng") == true) {
+                    part.delete()
+                }
+                if (attempt == 4) break
+            } finally {
+                connection?.disconnect()
             }
-        } catch (e: Exception) {
-            part.delete()
-            throw e
-        } finally {
-            connection.disconnect()
         }
-        check(part.length() == expectedBytes) { "$label tải chưa đủ hoặc sai kích thước (${part.length()} byte)." }
-        check(sha256(part) == expectedSha) { "$label không khớp mã SHA-256; đã từ chối cài đặt." }
-        check(part.renameTo(target)) { "Không thể hoàn tất lưu $label." }
-        return target
+        throw IllegalStateException(
+            "Không tải hoàn chỉnh được $label sau 4 lần thử. Tệp tạm hiện có \${part.length()}/$expectedBytes byte. " +
+                (lastError?.message ?: "Vui lòng thử lại khi mạng ổn định."),
+            lastError
+        )
     }
 
     private fun downloadVoice(
