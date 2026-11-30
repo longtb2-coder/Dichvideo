@@ -674,18 +674,13 @@ class MainActivity : AppCompatActivity() {
         WorkManager.getInstance(applicationContext)
             .getWorkInfosByTagLiveData("dichvideo_media_job")
             .observe(this) { infos ->
-                val active = infos.firstOrNull { it.state == androidx.work.WorkInfo.State.RUNNING || it.state == androidx.work.WorkInfo.State.ENQUEUED }
-                if (active != null) {
-                    progress.visibility = android.view.View.VISIBLE
-                    if (active.state == androidx.work.WorkInfo.State.RUNNING) {
-                        progress.isIndeterminate = false
-                        progress.progress = active.progress.getInt("progress", 0)
-                        status.text = active.progress.getString("message") ?: "Tác vụ đang chạy dưới nền…"
-                    } else {
-                        progress.isIndeterminate = true
-                        status.text = "Tác vụ đã lưu trong hàng đợi; Android sẽ chạy khi điều kiện phù hợp."
-                    }
+                val active = infos.firstOrNull {
+                    it.state == androidx.work.WorkInfo.State.RUNNING ||
+                        it.state == androidx.work.WorkInfo.State.ENQUEUED ||
+                        it.state == androidx.work.WorkInfo.State.BLOCKED
                 }
+                val latest = active ?: infos.maxByOrNull { it.enqueueTime }
+                if (latest != null) renderBackgroundJobInfo(latest)
             }
     }
 
