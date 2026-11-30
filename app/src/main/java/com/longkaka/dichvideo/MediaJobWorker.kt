@@ -381,7 +381,10 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
     ): Data {
         val musicUri = inputData.getString(KEY_MUSIC_URI)?.takeIf { it.isNotBlank() }?.let(Uri::parse)
         val settings = VoiceSubtitleSettingsStore.load(applicationContext)
-        val textAssets = prepareTextRemoval(uri, 2, 24)
+        val prepareEnd = progressStart + progressSpan / 3
+        val textAssets = prepareTextRemoval(uri, progressStart, prepareEnd)
+        val exportStart = prepareEnd
+        val exportSpan = progressStart + progressSpan - exportStart
         val result = DialogueVideoCompositionExporter(applicationContext).export(
             sourceUri = uri,
             timelineFile = File(timelinePath),
@@ -394,7 +397,7 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
             textRemovalTracks = textAssets.first,
             lamaModelFile = textAssets.second
         ) { percent, message ->
-            val overall = progressStart + percent * progressSpan / 100
+            val overall = exportStart + percent * exportSpan / 100
             setProgressAsync(Data.Builder().putInt("progress", overall).putString("message", message).build())
             setForegroundAsync(foregroundInfo("$overall% • $message"))
         }
