@@ -159,3 +159,11 @@ Giới hạn còn lại:
 - Đổi sang giọng chưa tải sẽ tải dữ liệu giọng đó; không tải lại model/từ điển nếu đã đủ.
 - Kiểm tra isInstalled() dùng kích thước tệp để tránh đọc/hash hàng trăm MB ngay trên luồng giao diện. Việc xác minh nội dung vẫn nằm trong luồng tải/cài đặt.
 - Cần đợi CI xác nhận biên dịch và kiểm thử; sau đó kiểm tra lại trạng thái tác vụ trùng và khả năng dùng lại gói đã tải trên máy thật.
+
+
+## 12. Trạng thái chạy nền và khóa tải VieNeu (30/11/2026)
+- Sửa màn hình khi mở lại ứng dụng: luôn hiển thị tác vụ đang chạy/đang chờ hoặc kết quả hoàn tất/thất bại mới nhất thay vì chỉ hiện khi còn tác vụ active.
+- Thêm thông báo Android riêng khi tác vụ nền hoàn thành hoặc thất bại; thông báo tiến độ vẫn giữ trạng thái đang chạy.
+- Khóa cài đặt VieNeu dùng chung giữa các worker: tác vụ tạo giọng mẫu và tác vụ dịch video không thể cùng lúc tải/ghi đè một bộ model, từ điển hoặc voice asset. Khóa được bảo vệ trong cùng tiến trình và bằng file lock trên thiết bị.
+- Mục tiêu: tài nguyên đã tải đủ được kiểm tra và tái sử dụng; không tải lặp do hai luồng nền chạy đồng thời.
+- Chưa coi là nghiệm thu cho tới khi Android CI thành công và có kiểm tra thực tế việc tải một lần, chạy lại không tải lại, thông báo hoàn thành/thất bại.
