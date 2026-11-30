@@ -22,6 +22,20 @@ class VieNeuModelStore(context: Context) {
         if (!exists()) check(mkdirs()) { "Không tạo được thư mục mô hình VieNeu." }
     }
 
+    /** Fast local check; assets are checksum-verified when first downloaded. */
+    fun isInstalled(voiceId: String = VieNeuVoiceCatalog.DEFAULT_ID): Boolean {
+        val voice = VieNeuVoiceCatalog.find(voiceId)
+        val voiceDir = File(root, "voices/${voice.id}")
+        val model = File(root, MODEL_NAME)
+        val dictionary = File(root, DICTIONARY_NAME)
+        val codes = File(voiceDir, "ref_codes.txt")
+        val embedding = File(voiceDir, "speaker.emb.txt")
+        return model.isFile && model.length() == MODEL_BYTES &&
+            dictionary.isFile && dictionary.length() == DICTIONARY_BYTES &&
+            codes.isFile && codes.length() > 100L &&
+            embedding.isFile && embedding.length() > 100L
+    }
+
     fun ensureInstalled(
         voiceId: String = VieNeuVoiceCatalog.DEFAULT_ID,
         isCancelled: () -> Boolean = { false },
