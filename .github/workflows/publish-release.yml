@@ -5,6 +5,10 @@ on:
     branches: [ main ]
     paths:
       - '.github/workflows/publish-release.yml'
+      - 'app/**'
+      - 'gradle/**'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
   workflow_dispatch:
 
 permissions:
