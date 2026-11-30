@@ -40,6 +40,19 @@ class VieNeuModelStore(context: Context) {
         voiceId: String = VieNeuVoiceCatalog.DEFAULT_ID,
         isCancelled: () -> Boolean = { false },
         progress: (Int, String) -> Unit = { _, _ -> }
+    ): Installed = synchronized(INSTALL_LOCK) {
+        val lockFile = File(root, ".install.lock")
+        java.io.RandomAccessFile(lockFile, "rw").channel.use { channel ->
+            channel.lock().use {
+                ensureInstalledLocked(voiceId, isCancelled, progress)
+            }
+        }
+    }
+
+    private fun ensureInstalledLocked(
+        voiceId: String,
+        isCancelled: () -> Boolean,
+        progress: (Int, String) -> Unit
     ): Installed {
         val voice = VieNeuVoiceCatalog.find(voiceId)
         val model = downloadVerified(
@@ -235,6 +248,9 @@ class VieNeuModelStore(context: Context) {
     }
 
     companion object {
+        // All workers in this app share one install lock, preventing concurrent
+        // sample/video jobs from downloading the same model and voice files twice.
+        private val INSTALL_LOCK = Any()
         private const val REV = "61b85e3d937fbbacb387714180e8182823512523"
         private const val MODEL_NAME = "vieneu-v3-turbo-bf16.gguf"
         private const val MODEL_BYTES = 292024608L
