@@ -276,7 +276,8 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
     }
 
     private fun runTtsSample(): Data {
-        val installed = VieNeuModelStore(applicationContext).ensureInstalled({ isStopped }) { percent, message ->
+        val selectedVoiceId = VoiceSubtitleSettingsStore.load(applicationContext).voiceId
+        val installed = VieNeuModelStore(applicationContext).ensureInstalled(selectedVoiceId, { isStopped }) { percent, message ->
             setProgressAsync(Data.Builder().putInt("progress", percent).putString("message", message).build())
             setForegroundAsync(foregroundInfo("$percent% • $message"))
         }

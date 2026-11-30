@@ -372,7 +372,7 @@ class MainActivity : AppCompatActivity() {
         val settings = VoiceSubtitleSettingsStore.load(this)
         resetScreen("GIỌNG ĐỌC & PHỤ ĐỀ", "Lưu lựa chọn cho bước xử lý thoại và phụ đề của video.")
         val summary = TextView(this).apply {
-            text = "Giọng đọc: ${voiceModeLabel(settings.voiceMode)}\n" +
+            text = "Giọng VieNeu: ${VieNeuVoiceCatalog.find(settings.voiceId).name}\n" +
                 "Phụ đề: ${subtitleModeLabel(settings.subtitleMode)}\n" +
                 "Âm thanh gốc: ${settings.originalAudioPercent}%  •  Giọng Việt: ${settings.vietnameseVoicePercent}%  •  Nhạc: ${settings.backgroundMusicPercent}%"
             textSize = 14f
@@ -380,7 +380,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(4), dp(12), dp(4), dp(12))
         }
         screenRoot.addView(summary, matchWrap())
-        addAction("CHỌN CÁCH ĐỌC", { chooseVoiceMode(settings.voiceMode) })
+        addAction("CHỌN GIỌNG ĐỌC TIẾNG VIỆT", { chooseVietnameseVoice(settings.voiceId) })
         addAction("CÀI GIỌNG HỆ THỐNG DỰ PHÒNG", {
             status.text = "Mở cài đặt giọng đọc Android. Chọn bộ đọc tiếng Việt và tải giọng ngoại tuyến nếu thiết bị hỗ trợ."
             try {
@@ -408,7 +408,7 @@ class MainActivity : AppCompatActivity() {
                 showVoiceSubtitleSettings()
             })
         }
-        addSectionNote("Giọng mẫu dùng VieNeu Turbo BF16 chạy trực tiếp trên điện thoại, không cần API trả phí. Lần đầu cần tải mô hình khoảng 292 MB, từ điển SEA-G2P và gói giọng Minh Quân. Việc tạo WAV theo từng câu và phối âm sẽ được kiểm tra riêng trước khi bật xuất video hoàn chỉnh.")
+        addSectionNote("VieNeu Turbo BF16 có 25 giọng tiếng Việt dựng sẵn. Chọn giọng bên trên; ứng dụng chỉ tải gói giọng đang chọn, lưu trong máy và dùng lại ở các lần sau. Mô hình và từ điển chỉ tải một lần, không cần API trả phí.")
         addAction("← Quay lại Dịch video", { showTranslateModule() })
     }
 
@@ -437,6 +437,23 @@ class MainActivity : AppCompatActivity() {
                 dialog.dismiss()
                 showVoiceSubtitleSettings()
             }.setNegativeButton("Đóng", null).show()
+    }
+
+    private fun chooseVietnameseVoice(currentId: String) {
+        val voices = VieNeuVoiceCatalog.all
+        val selectedIndex = voices.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
+        AlertDialog.Builder(this).setTitle("Chọn giọng đọc VieNeu")
+            .setSingleChoiceItems(voices.map { "${it.name} — ${it.label}" }.toTypedArray(), selectedIndex) { dialog, which ->
+                val selected = voices[which]
+                VoiceSubtitleSettingsStore.save(
+                    this,
+                    VoiceSubtitleSettingsStore.load(this).copy(voiceId = selected.id)
+                )
+                dialog.dismiss()
+                showVoiceSubtitleSettings()
+            }
+            .setNegativeButton("Đóng", null)
+            .show()
     }
 
     private fun chooseSubtitleMode(current: SubtitleMode) {

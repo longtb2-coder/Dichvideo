@@ -13,7 +13,9 @@ class VieNeuModelStore(context: Context) {
         val model: File,
         val dictionary: File,
         val referenceCodes: File,
-        val speakerEmbedding: File
+        val speakerEmbedding: File,
+        val voiceId: String,
+        val voiceName: String
     )
 
     private val root = File(context.filesDir, "vieneu_turbo").apply {
@@ -21,9 +23,11 @@ class VieNeuModelStore(context: Context) {
     }
 
     fun ensureInstalled(
+        voiceId: String = VieNeuVoiceCatalog.DEFAULT_ID,
         isCancelled: () -> Boolean = { false },
         progress: (Int, String) -> Unit = { _, _ -> }
     ): Installed {
+        val voice = VieNeuVoiceCatalog.find(voiceId)
         val model = downloadVerified(
             MODEL_URL, File(root, MODEL_NAME), MODEL_BYTES, MODEL_SHA256,
             0, 72, "Mô hình VieNeu Turbo BF16"
@@ -32,16 +36,28 @@ class VieNeuModelStore(context: Context) {
             DICTIONARY_URL, File(root, DICTIONARY_NAME), DICTIONARY_BYTES, DICTIONARY_SHA256,
             72, 94, "Từ điển SEA-G2P"
         , isCancelled, progress)
-        val voiceDir = File(root, "voices/minh_quan_pro").apply { mkdirs() }
-        val codes = downloadVoice(
-            VOICE_CODES_URL, File(voiceDir, "ref_codes.txt"), isCancelled
-        ) { p -> progress(94 + p * 3 / 100, "Đang tải gói giọng Minh Quân…") }
-        val embedding = downloadVoice(
-            VOICE_EMBEDDING_URL, File(voiceDir, "speaker.emb.txt"), isCancelled
-        ) { p -> progress(97 + p * 2 / 100, "Đang tải thông số giọng đọc…") }
-        validateVoice(codes, embedding)
-        progress(100, "Đã tải và kiểm tra mô hình VieNeu Turbo cùng gói giọng Minh Quân.")
-        return Installed(model, dictionary, codes, embedding)
+        val voiceDir = File(root, "voices/${voice.id}").apply {
+            if (!exists()) check(mkdirs()) { "Không tạo được thư mục giọng ${voice.name}." }
+        }
+        val codesFile = File(voiceDir, "ref_codes.txt")
+        val embeddingFile = File(voiceDir, "speaker.emb.txt")
+        var codes = downloadVoice(voiceUrl(voice.id, "ref_codes.txt"), codesFile, isCancelled) { p ->
+            progress(94 + p * 3 / 100, "Đang tải giọng ${voice.name}…")
+        }
+        var embedding = downloadVoice(voiceUrl(voice.id, "speaker.emb.txt"), embeddingFile, isCancelled) { p ->
+            progress(97 + p * 2 / 100, "Đang tải thông số giọng ${voice.name}…")
+        }
+        try {
+            validateVoice(codes, embedding)
+        } catch (invalid: Exception) {
+            codes.delete()
+            embedding.delete()
+            codes = downloadVoice(voiceUrl(voice.id, "ref_codes.txt"), codesFile, isCancelled) { }
+            embedding = downloadVoice(voiceUrl(voice.id, "speaker.emb.txt"), embeddingFile, isCancelled) { }
+            validateVoice(codes, embedding)
+        }
+        progress(100, "Đã tải và kiểm tra mô hình VieNeu Turbo cùng giọng ${voice.name}.")
+        return Installed(model, dictionary, codes, embedding, voice.id, voice.name)
     }
 
     private fun downloadVerified(
@@ -214,8 +230,8 @@ class VieNeuModelStore(context: Context) {
         private const val DICTIONARY_SHA256 = "4346e690d0711ebc5231e7a42c5c88aaf6e40377e894b4617c018fd81c6f4096"
         private const val MODEL_URL = "https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Turbo/resolve/$REV/gguf/$MODEL_NAME"
         private const val DICTIONARY_URL = "https://github.com/pnnbao97/sea-g2p/releases/download/v0.11.0/$DICTIONARY_NAME"
-        private const val VOICE_BASE = "https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Turbo/resolve/$REV/gguf/voices/minh_quan_pro/"
-        private const val VOICE_CODES_URL = VOICE_BASE + "ref_codes.txt"
-        private const val VOICE_EMBEDDING_URL = VOICE_BASE + "speaker.emb.txt"
+        private const val VOICE_BASE = "https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Turbo/resolve/$REV/gguf/voices/"
+
+        private fun voiceUrl(id: String, file: String): String = "$VOICE_BASE$id/$file"
     }
 }

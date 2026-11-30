@@ -5,6 +5,7 @@ import org.json.JSONObject
 
 data class VoiceSubtitleSettings(
     val voiceMode: VoiceMode = VoiceMode.SINGLE_NARRATOR,
+    val voiceId: String = VieNeuVoiceCatalog.DEFAULT_ID,
     val subtitleMode: SubtitleMode = SubtitleMode.SMART_HYBRID,
     val originalAudioPercent: Int = 20,
     val vietnameseVoicePercent: Int = 100,
@@ -19,6 +20,7 @@ object VoiceSubtitleSettingsStore {
         return VoiceSubtitleSettings(
             voiceMode = runCatching { VoiceMode.valueOf(p.getString("voice_mode", null) ?: "") }
                 .getOrDefault(VoiceMode.SINGLE_NARRATOR),
+            voiceId = VieNeuVoiceCatalog.find(p.getString("voice_id", VieNeuVoiceCatalog.DEFAULT_ID) ?: VieNeuVoiceCatalog.DEFAULT_ID).id,
             subtitleMode = runCatching { SubtitleMode.valueOf(p.getString("subtitle_mode", null) ?: "") }
                 .getOrDefault(SubtitleMode.SMART_HYBRID),
             originalAudioPercent = p.getInt("original_audio", 20).coerceIn(0, 100),
@@ -45,6 +47,7 @@ object VoiceSubtitleSettingsStore {
     fun save(context: Context, settings: VoiceSubtitleSettings) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString("voice_mode", settings.voiceMode.name)
+            .putString("voice_id", VieNeuVoiceCatalog.find(settings.voiceId).id)
             .putString("subtitle_mode", settings.subtitleMode.name)
             .putInt("original_audio", settings.originalAudioPercent.coerceIn(0, 100))
             .putInt("vietnamese_voice", settings.vietnameseVoicePercent.coerceIn(0, 100))
