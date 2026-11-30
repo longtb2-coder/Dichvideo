@@ -109,7 +109,7 @@ class VieNeuModelStore(context: Context) {
                 }
 
                 check(part.length() == expectedBytes) {
-                    "$label tải chưa đủ hoặc sai kích thước (\${part.length()}/$expectedBytes byte, lần $attempt/4)."
+                    "$label tải chưa đủ hoặc sai kích thước (${part.length()}/$expectedBytes byte, lần $attempt/4)."
                 }
                 check(sha256(part) == expectedSha) {
                     "$label tải đủ dung lượng nhưng không khớp SHA-256; đang tải lại."
