@@ -22,7 +22,7 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
     override fun doWork(): Result {
         val action = inputData.getString(KEY_ACTION) ?: return Result.failure()
         return try {
-            setForegroundAsync(foregroundInfo("Đang xử lý video…")).get()
+            setForegroundAsync(foregroundInfo("Đang xử lý video…", ongoing = true)).get()
             val output = when (action) {
                 ACTION_OCR_BATCH -> runBatchOcr(readUriStrings())
                 ACTION_OCR_TRANSLATE -> runOcrAndTranslate()
@@ -37,16 +37,21 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
                 ACTION_MERGE -> runMerge(readUriStrings())
                 else -> return Result.failure()
             }
+            val message = output.getString("message") ?: "Tác vụ đã hoàn thành."
+            postCompletionNotification("DICHVIDEO AI đã hoàn thành", message)
             Result.success(output)
         } catch (memory: OutOfMemoryError) {
-            // Do not let a recoverable allocation failure escape WorkManager and kill the app process.
             System.gc()
+            val message = "Thiết bị không đủ bộ nhớ. Tác vụ đã dừng an toàn; hãy thử video ngắn hơn hoặc giảm độ phân giải."
+            postCompletionNotification("DICHVIDEO AI chưa hoàn thành", message)
             Result.failure(Data.Builder()
                 .putString("error_type", "OUT_OF_MEMORY")
-                .putString("error", "Thiết bị không đủ bộ nhớ cho khung hình đang xử lý. Tác vụ đã dừng an toàn; hãy thử video ngắn hơn hoặc giảm độ phân giải.")
+                .putString("error", message)
                 .build())
         } catch (e: Exception) {
-            Result.failure(Data.Builder().putString("error", e.message ?: "Tác vụ nền thất bại").build())
+            val message = e.message ?: "Tác vụ nền thất bại."
+            postCompletionNotification("DICHVIDEO AI chưa hoàn thành", message)
+            Result.failure(Data.Builder().putString("error", message).build())
         }
     }
 
@@ -527,19 +532,38 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
         return Data.Builder().putString("message", message).putString("output_path", result.file.absolutePath).build()
     }
 
-    private fun foregroundInfo(text: String): ForegroundInfo {
+    private fun ensureNotificationChannel(): NotificationManager {
         val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= 26) {
-            manager.createNotificationChannel(NotificationChannel(CHANNEL, "DICHVIDEO xử lý nền", NotificationManager.IMPORTANCE_LOW))
+            manager.createNotificationChannel(NotificationChannel(CHANNEL, "DICHVIDEO xử lý nền", NotificationManager.IMPORTANCE_DEFAULT))
         }
+        return manager
+    }
+
+    private fun postCompletionNotification(title: String, message: String) {
+        val notification = NotificationCompat.Builder(applicationContext, CHANNEL)
+            .setSmallIcon(android.R.drawable.stat_sys_download_done)
+            .setContentTitle(title)
+            .setContentText(message.take(180))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(message.take(500)))
+            .setOngoing(false)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .build()
+        ensureNotificationChannel().notify(NOTIFICATION_ID + 1, notification)
+    }
+
+    private fun foregroundInfo(text: String, ongoing: Boolean): ForegroundInfo {
         val notification: Notification = NotificationCompat.Builder(applicationContext, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle("DICHVIDEO AI đang chạy")
             .setContentText(text)
-            .setOngoing(true)
+            .setOngoing(ongoing)
             .setOnlyAlertOnce(true)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .build()
+        ensureNotificationChannel()
         return if (Build.VERSION.SDK_INT >= 29) {
             ForegroundInfo(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         } else ForegroundInfo(NOTIFICATION_ID, notification)
