@@ -335,7 +335,7 @@ class DialogueVideoCompositionExporter(private val context: Context) {
             val active = cues.filter { timeMs >= it.startMs && timeMs < it.endMs }
             var bottomStack = 0
             active.forEach { cue ->
-                val box = cue.sourceBox
+                val box = cue.boxAt(timeMs)
                 val originalBox = cue.placement == SubtitlePlacement.ORIGINAL_BOX && box?.isValid() == true
                 val maxWidth: Float
                 val centerX: Float
