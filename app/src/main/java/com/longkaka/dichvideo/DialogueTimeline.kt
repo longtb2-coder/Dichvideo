@@ -106,8 +106,8 @@ object DialogueTimelineCodec {
 
     fun fromJson(root: JSONObject): List<TimedDialogueSegment> {
         val items = root.optJSONArray("segments") ?: return emptyList()
-        return (0 until items.length()).mapNotNull { index ->
-            val item = items.optJSONObject(index) ?: return@mapNotNull null
+        return (0 until items.length()).mapNotNull segmentLoop@{ index ->
+            val item = items.optJSONObject(index) ?: return@segmentLoop null
             val type = runCatching {
                 DialogueContentType.valueOf(item.optString("contentType"))
             }.getOrDefault(DialogueContentType.SPOKEN_DIALOGUE)
@@ -121,9 +121,9 @@ object DialogueTimelineCodec {
                 )
             }?.takeIf { it.isValid() }
             val timedBoxes = item.optJSONArray("sourceBoxSamples")?.let { array ->
-                (0 until array.length()).mapNotNull { sampleIndex ->
-                    val sample = array.optJSONObject(sampleIndex) ?: return@mapNotNull null
-                    val b = sample.optJSONObject("box") ?: return@mapNotNull null
+                (0 until array.length()).mapNotNull sampleLoop@{ sampleIndex ->
+                    val sample = array.optJSONObject(sampleIndex) ?: return@sampleLoop null
+                    val b = sample.optJSONObject("box") ?: return@sampleLoop null
                     val timedBox = TimedTextBox(sample.optLong("timeMs", -1L), NormalizedTextBox(
                         b.optDouble("left", Double.NaN).toFloat(),
                         b.optDouble("top", Double.NaN).toFloat(),
