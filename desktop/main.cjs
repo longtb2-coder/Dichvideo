@@ -13,6 +13,7 @@ const { createChineseOcrWorker, recognizeFrame, addTracks, createOcrReport } = r
 const { formatSrt } = require('./src/processing/subtitles.cjs');
 const { exportSubtitleBurnIn } = require('./src/processing/video-export.cjs');
 const { ensureTranslationModel } = require('./src/processing/translation.cjs');
+const { ensureSpeechModel, segmentSpeechTokens } = require('./src/processing/speech-recognition.cjs');
 const selectedVideos = new Map();
 const activeTasks = new Map();
 const smokeVideoPath = process.argv.find(argument => argument.startsWith('--smoke-video='))?.slice('--smoke-video='.length);
@@ -53,6 +54,7 @@ ipcMain.handle('video:open', async () => {
 });
 ipcMain.handle('task:run', async (event, { id, stage, token, durationMs, cues, texts }) => {
   if (stage === 'translation') return runTranslationTask(event, { id, texts });
+  if (stage === 'speechRecognition') return runSpeechRecognitionTask(event, { id, token, durationMs });
   const videoPath = selectedVideos.get(token);
   if (!videoPath) throw new Error('Video đã chọn không còn hợp lệ. Hãy nhập lại video.');
   if (!Number.isFinite(durationMs) || durationMs <= 0) throw new Error('Không đọc được thời lượng video.');
@@ -127,6 +129,142 @@ ipcMain.handle('task:run', async (event, { id, stage, token, durationMs, cues, t
     activeTasks.delete(id);
   }
 });
+
+async function runSpeechRecognitionTask(event, { id, token, durationMs }) {
+  const videoPath = selectedVideos.get(token);
+  if (!videoPath) throw new Error('Video đã chọn không còn hợp lệ. Hãy nhập lại video.');
+  if (!Number.isFinite(durationMs) || durationMs <= 0) throw new Error('Không đọc được thời lượng video.');
+  const task = { cancelled: false, child: null, downloadController: null, webContents: event.sender };
+  activeTasks.set(id, task);
+  const progress = (percent, message) => {
+    if (!event.sender.isDestroyed()) event.sender.send('task:progress', { id, percent, message });
+  };
+  let audioDirectory;
+  try {
+    progress(2, 'Đang kiểm tra mô hình SenseVoice…');
+    const modelDir = path.join(app.getPath('userData'), 'models', 'sensevoice');
+    await ensureSpeechModel(modelDir, task, progress);
+    if (task.cancelled) return { cancelled: true };
+
+    audioDirectory = await fsp.mkdtemp(path.join(app.getPath('userData'), 'audio-work-'));
+    const audioPath = path.join(audioDirectory, 'speech-16khz-mono.wav');
+    progress(56, 'Đang trích xuất âm thanh lời thoại…');
+    const extraction = await extractSpeechAudio({ videoPath, audioPath, durationMs, task, onProgress: progress });
+    if (extraction.cancelled || task.cancelled) return { cancelled: true };
+
+    const bundledWorker = app.isPackaged
+      ? path.join(process.resourcesPath, 'translator', 'dichvideo-translate-worker.exe')
+      : path.join(__dirname, 'worker-dist', 'dichvideo-translate-worker.exe');
+    const python = process.env.DICHVIDEO_PYTHON || 'python';
+    const workerScript = path.join(__dirname, 'python', 'translate_worker.py');
+    const useBundledWorker = fs.existsSync(bundledWorker);
+    const child = spawn(useBundledWorker ? bundledWorker : python,
+      useBundledWorker ? [] : [workerScript],
+      { windowsHide: true, env: { ...process.env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' }, stdio: ['pipe', 'pipe', 'pipe'] });
+    task.child = child;
+    progress(66, 'Đang nhận dạng lời thoại bằng SenseVoice…');
+    child.stdin.end(JSON.stringify({ stage: 'speechRecognition', modelDir, audioPath }) + '\n');
+    let stderr = '';
+    child.stderr.setEncoding('utf8').on('data', chunk => { stderr = `${stderr}${chunk}`.slice(-8000); });
+    let finalResult;
+    let workerError;
+    const lines = readline.createInterface({ input: child.stdout });
+    lines.on('line', line => {
+      try {
+        const message = JSON.parse(line);
+        if (message.type === 'progress') {
+          const percent = 66 + Math.floor((message.completed / Math.max(1, message.total)) * 32);
+          progress(percent, `Đang nhận dạng âm thanh ${Math.min(100, Math.floor(message.completed / Math.max(1, message.total) * 100))}%…`);
+        } else if (message.type === 'result') finalResult = message;
+        else if (message.type === 'error') workerError = new Error(message.message);
+      } catch {
+        workerError = new Error('Bộ nhận dạng lời thoại trả dữ liệu không hợp lệ.');
+      }
+    });
+    const exitCode = await new Promise((resolve, reject) => {
+      child.once('error', reject);
+      child.once('close', resolve);
+    });
+    task.child = null;
+    if (task.cancelled) return { cancelled: true };
+    if (exitCode !== 0 || workerError) throw workerError || new Error(`Không chạy được bộ nhận dạng lời thoại. ${stderr.trim()}`);
+    const tracks = segmentSpeechTokens(finalResult?.tokens, durationMs);
+    const report = {
+      schemaVersion: 1,
+      stage: 'speechRecognition',
+      engine: 'SenseVoice · xử lý lời thoại cục bộ',
+      videoName: path.basename(videoPath),
+      durationMs,
+      sampledFrames: 0,
+      detections: [],
+      language: finalResult.language || 'auto',
+      emotion: finalResult.emotion || '',
+      event: finalResult.event || '',
+      tracks,
+    };
+    const reportDirectory = path.join(app.getPath('userData'), 'reports');
+    await fsp.mkdir(reportDirectory, { recursive: true });
+    const reportPath = path.join(reportDirectory, `speech_${Date.now()}.json`);
+    await fsp.writeFile(reportPath, JSON.stringify(report, null, 2), 'utf8');
+    progress(100, tracks.length ? `Đã nhận dạng ${tracks.length} câu lời thoại.` : 'Không tìm thấy lời thoại rõ trong video.');
+    return { report, reportPath };
+  } catch (error) {
+    if (task.cancelled || error.message === 'SPEECH_RECOGNITION_CANCELLED') return { cancelled: true };
+    throw error;
+  } finally {
+    task.child = null;
+    activeTasks.delete(id);
+    if (audioDirectory) await fsp.rm(audioDirectory, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+async function extractSpeechAudio({ videoPath, audioPath, durationMs, task, onProgress }) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(ffmpegPath, [
+      '-hide_banner', '-loglevel', 'error', '-y', '-i', videoPath,
+      '-map', '0:a:0', '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le',
+      '-progress', 'pipe:1', '-nostats', audioPath,
+    ], { windowsHide: true });
+    task.child = child;
+    let stdout = '';
+    let stderr = '';
+    let settled = false;
+    const finish = (error, value) => {
+      if (settled) return;
+      settled = true;
+      task.child = null;
+      if (error) reject(error); else resolve(value);
+    };
+    child.stdout.on('data', chunk => {
+      stdout += chunk.toString('utf8');
+      let boundary;
+      while ((boundary = stdout.indexOf('\n')) >= 0) {
+        const line = stdout.slice(0, boundary).replace(/\r$/u, '');
+        stdout = stdout.slice(boundary + 1);
+        const match = /^out_time_us=(\d+)$/u.exec(line.trim());
+        if (match) {
+          const percent = Math.max(56, Math.min(65, 56 + Math.floor(Number(match[1]) / 1000 / durationMs * 9)));
+          onProgress(percent, `Đang trích xuất âm thanh ${percent - 56 > 0 ? `${Math.floor((percent - 56) / 9 * 100)}%` : ''}…`);
+        }
+      }
+    });
+    child.stderr.setEncoding('utf8').on('data', chunk => { stderr = `${stderr}${chunk}`.slice(-5000); });
+    child.once('error', error => finish(error));
+    child.once('close', async code => {
+      if (task.cancelled) return finish(null, { cancelled: true });
+      if (code !== 0) return finish(new Error(stderr.trim() || `Không đọc được âm thanh video (FFmpeg ${code}).`));
+      try {
+        const stat = await fsp.stat(audioPath);
+        if (stat.size < 48) return finish(new Error('Video không có âm thanh lời thoại để nhận dạng.'));
+        onProgress(65, 'Đã tách âm thanh về mono 16 kHz.');
+        finish(null, { cancelled: false });
+      } catch (error) {
+        finish(new Error('Không tạo được dữ liệu âm thanh để nhận dạng.'));
+      }
+    });
+    if (task.cancelled) child.kill();
+  });
+}
 
 async function runTranslationTask(event, { id, texts }) {
   if (!Array.isArray(texts) || texts.length === 0 || texts.length > 1000 || texts.some(text => typeof text !== 'string' || text.length > 4096)) {
@@ -287,6 +425,18 @@ async function runPackagedSmokeTest(win, filePath) {
     } else {
       scan.report.tracks[0].translatedText = 'Xin chào thế giới';
     }
+    let smokeSpeech;
+    const speechFixture = process.env.DICHVIDEO_SMOKE_ASR_WAV;
+    if (speechFixture) {
+      const speechPath = path.resolve(speechFixture);
+      const speechToken = randomUUID();
+      selectedVideos.set(speechToken, speechPath);
+      const speechDurationMs = Number(process.env.DICHVIDEO_SMOKE_ASR_DURATION_MS || 5592);
+      smokeSpeech = await win.webContents.executeJavaScript(`window.dichvideo.runTask(${JSON.stringify({
+        id: 'packaged-smoke-speech', stage: 'speechRecognition', token: speechToken, durationMs: speechDurationMs,
+      })})`);
+      if (smokeSpeech.cancelled || !smokeSpeech.report?.tracks?.length) throw new Error('ASR không trả về câu thoại nào từ audio fixture.');
+    }
     const exportResult = await win.webContents.executeJavaScript(`window.dichvideo.runTask(${JSON.stringify({
       id: 'packaged-smoke-export', stage: 'mp4Export', token, durationMs: video.durationMs,
       cues: [{ startMs: scan.report.tracks[0].firstSeenMs, endMs: scan.report.tracks[0].endMs, text: scan.report.tracks[0].translatedText }],
@@ -310,6 +460,7 @@ async function runPackagedSmokeTest(win, filePath) {
       videoName: path.basename(resolvedPath),
       durationMs: video.durationMs,
       recognizedTracks: scan.report.tracks.map(track => track.text),
+      ...(smokeSpeech ? { recognizedSpeechTracks: smokeSpeech.report.tracks.map(track => track.text) } : {}),
       ...(smokeTranslation ? { translatedTracks: smokeTranslation.translations } : {}),
       exportedVideo: path.basename(exportResult.filePath),
       exportedBytes: exportResult.bytes,

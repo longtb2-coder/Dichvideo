@@ -7,7 +7,7 @@
   "main": "main.cjs",
   "scripts": {
     "start": "electron .",
-    "test": "node --test tests/ocr.test.cjs tests/subtitles.test.cjs tests/video-export.test.cjs tests/translation.test.cjs",
+    "test": "node --test tests/ocr.test.cjs tests/subtitles.test.cjs tests/video-export.test.cjs tests/translation.test.cjs tests/speech-recognition.test.cjs",
     "build:worker": "powershell -NoProfile -ExecutionPolicy Bypass -File python/build-worker.ps1",
     "dist:win": "pnpm build:worker && electron-builder --win nsis --x64",
     "dist:dir": "pnpm build:worker && electron-builder --dir"

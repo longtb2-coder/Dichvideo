@@ -13,11 +13,12 @@
         <button class="tool active" data-tool="preview"><span class="tool-icon">▣</span><span><b>Video nguồn</b><small>Nhập và xem trước</small></span><i>›</i></button>
         <button class="tool" data-tool="ocr"><span class="tool-icon">文</span><span><b>OCR & dịch chữ</b><small>Quét chữ Trung · dịch tự động</small></span><i>›</i></button>
         <button class="tool unavailable" data-tool="remove"><span class="tool-icon">✧</span><span><b>Xóa chữ · LaMa</b><small>Backend Windows chưa có</small></span><i>·</i></button>
-        <button class="tool unavailable" data-tool="voice"><span class="tool-icon">♫</span><span><b>Lời thoại & giọng Việt</b><small>Backend Windows chưa có</small></span><i>·</i></button>
+        <button class="tool" data-tool="voice"><span class="tool-icon">♫</span><span><b>Nhận dạng lời thoại</b><small>SenseVoice · tạo câu có mốc thời gian</small></span><i>›</i></button>
+        <button class="tool unavailable" data-tool="tts"><span class="tool-icon">♬</span><span><b>Lồng tiếng VieNeu</b><small>Backend Windows chưa có</small></span><i>·</i></button>
         <button class="tool unavailable" data-tool="subtitles"><span class="tool-icon">▤</span><span><b>Phụ đề</b><small>Backend Windows chưa có</small></span><i>·</i></button>
         <button class="tool unavailable" data-tool="audio"><span class="tool-icon">◖</span><span><b>Phối âm</b><small>Backend Windows chưa có</small></span><i>·</i></button>
       </div>
-      <div class="side-note"><span class="note-icon">i</span><div><b>Bản desktop đầu tiên</b><p>OCR và dịch Trung→Việt chạy cục bộ. LaMa, nhận dạng lời thoại và lồng tiếng đang được triển khai.</p></div></div>
+      <div class="side-note"><span class="note-icon">i</span><div><b>Bản desktop đầu tiên</b><p>OCR, nhận dạng lời thoại và dịch Trung→Việt chạy cục bộ. LaMa và lồng tiếng VieNeu đang được triển khai.</p></div></div>
       <div class="profile"><div class="avatar">DV</div><div><b>DICHVIDEO</b><small>Phiên bản desktop 0.1.0</small></div><span class="dots">•••</span></div>
     </aside>
     <section class="center">
@@ -31,7 +32,7 @@
     <aside class="panel settings"><div class="panel-title"><div><small>PROJECT SETTINGS</small><h2>Thiết lập</h2></div><button class="icon-button">⚙</button></div>
       <div class="setting-block"><label>DỰ ÁN</label><div class="setting-row"><span>Tên dự án</span><b id="settingsProject">Dự án mới</b></div><div class="setting-row"><span>Ngôn ngữ đích</span><b>Tiếng Việt <span class="chevron">⌄</span></b></div></div>
       <div class="setting-block"><label>VIDEO ĐẦU RA</label><div class="setting-row"><span>Định dạng</span><b>MP4 <span class="chevron">⌄</span></b></div><div class="setting-row"><span>Độ phân giải</span><b>Theo nguồn <span class="chevron">⌄</span></b></div><div class="setting-row"><span>Tốc độ khung hình</span><b>Theo nguồn <span class="chevron">⌄</span></b></div></div>
-      <div class="adapter-card"><div class="adapter-top"><span>◈</span><b>Bộ xử lý Windows</b></div><p>OCR, dịch Trung→Việt cục bộ và xuất MP4 phụ đề đã sẵn sàng. LaMa, VieNeu TTS và lồng tiếng chưa có.</p><button id="detailsButton">Xem trạng thái port <span>→</span></button></div>
+      <div class="adapter-card"><div class="adapter-top"><span>◈</span><b>Bộ xử lý Windows</b></div><p>OCR, nhận dạng lời thoại, dịch cục bộ và xuất MP4 phụ đề đã sẵn sàng. LaMa và VieNeu TTS chưa có.</p><button id="detailsButton">Xem trạng thái port <span>→</span></button></div>
       <div class="setting-foot"><span class="green-dot"></span> Sẵn sàng · Desktop shell <span class="version">0.1.0</span></div>
     </aside>
   </main>

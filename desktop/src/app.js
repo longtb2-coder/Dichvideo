@@ -122,13 +122,56 @@ function showReport(value) {
   const rows = document.getElementById('reportRows');
   const tracks = value.tracks || [];
   document.getElementById('reportTitle').textContent = value.videoName || 'Chữ nhận diện';
-  document.getElementById('reportSummary').textContent = `${value.sampledFrames} khung mẫu · ${tracks.length} dòng chữ · ${value.engine}`;
+  document.getElementById('reportSummary').textContent = value.stage === 'speechRecognition'
+    ? `${tracks.length} câu lời thoại · ${value.language || 'ngôn ngữ tự nhận dạng'} · ${value.engine}`
+    : `${value.sampledFrames} khung mẫu · ${tracks.length} dòng chữ · ${value.engine}`;
   document.getElementById('reportEmpty').hidden = tracks.length > 0;
+  document.getElementById('reportEmpty').textContent = value.stage === 'speechRecognition'
+    ? 'Không nhận dạng được câu lời thoại rõ trong âm thanh video.'
+    : 'Không tìm thấy dòng chữ Trung trong các khung hình đã quét.';
   rows.innerHTML = tracks.map((track, index) => `<tr><td>${formatTimestamp(track.firstSeenMs)}–${formatTimestamp(track.endMs)}</td><td class="source-text">${escapeHtml(track.text)}</td><td><input class="translation-input" data-translation="${index}" value="${escapeAttribute(track.translatedText || '')}" placeholder="Nhập bản dịch tiếng Việt"></td><td>${track.confidence}%</td></tr>`).join('');
   document.getElementById('saveSrt').disabled = tracks.length === 0;
   document.getElementById('translateAll').disabled = tracks.length === 0;
   document.getElementById('exportButton').disabled = tracks.length === 0;
   document.getElementById('reportDialog').showModal();
+}
+
+async function addSpeechRecognitionJob() {
+  if (!activeVideo) {
+    toast('Hãy nhập video trước khi nhận dạng lời thoại.');
+    return;
+  }
+  if (!Number.isFinite(video.duration) || video.duration <= 0) {
+    toast('Chưa đọc được thời lượng video. Hãy chờ video tải xong rồi thử lại.');
+    return;
+  }
+  const job = { id: crypto.randomUUID(), name: 'Nhận dạng lời thoại SenseVoice', status: 'running', progress: 0, message: 'Đang chuẩn bị mô hình' };
+  jobs.push(job);
+  renderJobs();
+  try {
+    const result = await window.dichvideo.runTask({
+      id: job.id,
+      stage: 'speechRecognition',
+      token: activeVideo.token,
+      durationMs: Math.round(video.duration * 1000),
+    });
+    if (result.cancelled) {
+      job.status = 'cancelled';
+      job.message = 'Đã hủy';
+    } else {
+      job.status = 'completed';
+      job.progress = 100;
+      job.message = 'Đã nhận dạng xong';
+      report = result.report;
+      showReport(report);
+      toast(`Đã tách ${report.tracks.length} câu lời thoại theo mốc thời gian.`);
+    }
+  } catch (error) {
+    job.status = 'failed';
+    job.message = error?.message || 'Nhận dạng lời thoại gặp lỗi';
+    toast(job.message);
+  }
+  renderJobs();
 }
 
 async function addTranslationJob() {
@@ -252,9 +295,10 @@ document.querySelectorAll('.tool.unavailable').forEach(button => button.addEvent
   renderJobs();
   toast(`${name}: backend Windows chưa được port.`);
 }));
-document.getElementById('detailsButton').addEventListener('click', () => toast('Đã có OCR, dịch Trung→Việt cục bộ, biên tập bản dịch, xuất SRT và MP4 giữ tiếng gốc. LaMa, ASR, VieNeu TTS và lồng tiếng đang chờ backend Windows.'));
+document.getElementById('detailsButton').addEventListener('click', () => toast('Đã có OCR, nhận dạng lời thoại cục bộ, dịch Trung→Việt, biên tập, xuất SRT và MP4 giữ tiếng gốc. LaMa và VieNeu TTS đang chờ backend Windows.'));
 document.getElementById('exportButton').addEventListener('click', addMp4ExportJob);
 document.getElementById('translateAll').addEventListener('click', addTranslationJob);
+document.querySelector('[data-tool="voice"]').addEventListener('click', addSpeechRecognitionJob);
 document.getElementById('closeReport').addEventListener('click', () => document.getElementById('reportDialog').close());
 document.getElementById('saveSrt').addEventListener('click', async () => {
   if (!report) return;
