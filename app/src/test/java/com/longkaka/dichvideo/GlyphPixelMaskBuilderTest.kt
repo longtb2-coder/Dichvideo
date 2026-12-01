@@ -20,6 +20,10 @@ class GlyphPixelMaskBuilderTest {
         assertTrue(result.selectedPixels > 0)
         assertTrue(result.selectedPixels < 150)
         assertTrue(result.mask[14 * width + 19])
+        // One-pixel dilation preserves anti-aliased glyph edges, but does not
+        // expand across the whole OCR element rectangle.
+        assertTrue(result.mask[10 * width + 17])
+        assertFalse(result.mask[10 * width + 16])
         assertFalse(result.mask[8 * width + 13])
     }
 
