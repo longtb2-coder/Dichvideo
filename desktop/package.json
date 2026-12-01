@@ -7,9 +7,10 @@
   "main": "main.cjs",
   "scripts": {
     "start": "electron .",
-    "test": "node --test tests/ocr.test.cjs tests/subtitles.test.cjs tests/video-export.test.cjs",
-    "dist:win": "electron-builder --win nsis --x64",
-    "dist:dir": "electron-builder --dir"
+    "test": "node --test tests/ocr.test.cjs tests/subtitles.test.cjs tests/video-export.test.cjs tests/translation.test.cjs",
+    "build:worker": "powershell -NoProfile -ExecutionPolicy Bypass -File python/build-worker.ps1",
+    "dist:win": "pnpm build:worker && electron-builder --win nsis --x64",
+    "dist:dir": "pnpm build:worker && electron-builder --dir"
   },
   "devDependencies": {
     "electron": "45.5.0",
@@ -28,6 +29,12 @@
       "licenses/**/*",
       "package.json",
       "THIRD_PARTY_NOTICES.md"
+    ],
+    "extraResources": [
+      {
+        "from": "worker-dist/dichvideo-translate-worker.exe",
+        "to": "translator/dichvideo-translate-worker.exe"
+      }
     ],
     "asarUnpack": [
       "node_modules/tesseract.js/**",

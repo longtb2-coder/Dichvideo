@@ -29,7 +29,12 @@ jobs:
           node-version: 24
           cache: pnpm
           cache-dependency-path: desktop/pnpm-lock.yaml
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - run: python -m pip install -r python/requirements.txt
       - run: pnpm install --frozen-lockfile
+      - run: pnpm test
       - run: pnpm run dist:win
       - uses: actions/upload-artifact@v4
         with:

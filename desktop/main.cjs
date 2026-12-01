@@ -1,6 +1,8 @@
 const { app, BrowserWindow, dialog, ipcMain, protocol } = require('electron');
+const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
+const readline = require('node:readline');
 const { Readable } = require('node:stream');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
@@ -10,6 +12,7 @@ const ffmpegPath = app.isPackaged
 const { createChineseOcrWorker, recognizeFrame, addTracks, createOcrReport } = require('./src/processing/ocr.cjs');
 const { formatSrt } = require('./src/processing/subtitles.cjs');
 const { exportSubtitleBurnIn } = require('./src/processing/video-export.cjs');
+const { ensureTranslationModel } = require('./src/processing/translation.cjs');
 const selectedVideos = new Map();
 const activeTasks = new Map();
 const smokeVideoPath = process.argv.find(argument => argument.startsWith('--smoke-video='))?.slice('--smoke-video='.length);
@@ -34,6 +37,7 @@ function createWindow() {
     for (const task of activeTasks.values()) {
       if (task.webContents !== win.webContents) continue;
       task.cancelled = true;
+      if (task.downloadController) task.downloadController.abort();
       if (task.worker) task.worker.terminate().catch(() => {});
       if (task.child && !task.child.killed) task.child.kill();
     }
@@ -47,7 +51,8 @@ ipcMain.handle('video:open', async () => {
   if (result.canceled) return [];
   return result.filePaths.map(filePath => { const token = randomUUID(); selectedVideos.set(token, filePath); return { token, name: path.basename(filePath) }; });
 });
-ipcMain.handle('task:run', async (event, { id, stage, token, durationMs, cues }) => {
+ipcMain.handle('task:run', async (event, { id, stage, token, durationMs, cues, texts }) => {
+  if (stage === 'translation') return runTranslationTask(event, { id, texts });
   const videoPath = selectedVideos.get(token);
   if (!videoPath) throw new Error('Video đã chọn không còn hợp lệ. Hãy nhập lại video.');
   if (!Number.isFinite(durationMs) || durationMs <= 0) throw new Error('Không đọc được thời lượng video.');
@@ -122,10 +127,76 @@ ipcMain.handle('task:run', async (event, { id, stage, token, durationMs, cues })
     activeTasks.delete(id);
   }
 });
+
+async function runTranslationTask(event, { id, texts }) {
+  if (!Array.isArray(texts) || texts.length === 0 || texts.length > 1000 || texts.some(text => typeof text !== 'string' || text.length > 4096)) {
+    throw new TypeError('Danh sách câu dịch không hợp lệ.');
+  }
+  const task = { cancelled: false, child: null, downloadController: null, webContents: event.sender };
+  activeTasks.set(id, task);
+  const progress = (percent, message) => {
+    if (!event.sender.isDestroyed()) event.sender.send('task:progress', { id, percent, message });
+  };
+  try {
+    progress(3, 'Đang kiểm tra mô hình dịch cục bộ…');
+    const modelDir = path.join(app.getPath('userData'), 'models', 'opus-mt-zh-vi');
+    await ensureTranslationModel(modelDir, task, progress);
+    if (task.cancelled) return { cancelled: true };
+
+    const packagedWorker = path.join(process.resourcesPath, 'translator', 'dichvideo-translate-worker.exe');
+    const developerWorker = path.join(__dirname, 'worker-dist', 'dichvideo-translate-worker.exe');
+    const bundledWorker = app.isPackaged ? packagedWorker : (fs.existsSync(developerWorker) ? developerWorker : null);
+    const python = process.env.DICHVIDEO_PYTHON || 'python';
+    const workerScript = path.join(__dirname, 'python', 'translate_worker.py');
+    const child = spawn(bundledWorker || python, bundledWorker ? [] : [workerScript], {
+      windowsHide: true,
+      env: { ...process.env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' },
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+    task.child = child;
+    progress(67, 'Đang dịch cục bộ trên máy…');
+    child.stdin.end(JSON.stringify({ modelDir, texts }) + '\n');
+    let stderr = '';
+    child.stderr.setEncoding('utf8').on('data', chunk => { stderr = `${stderr}${chunk}`.slice(-8000); });
+    let finalResult;
+    let workerError;
+    const lines = readline.createInterface({ input: child.stdout });
+    lines.on('line', line => {
+      try {
+        const message = JSON.parse(line);
+        if (message.type === 'progress') {
+          const percent = 67 + Math.floor((message.completed / Math.max(1, message.total)) * 32);
+          progress(percent, `Đang dịch câu ${message.completed}/${message.total}…`);
+        } else if (message.type === 'result') finalResult = message;
+        else if (message.type === 'error') workerError = new Error(message.message);
+      } catch {
+        workerError = new Error('Bộ dịch trả dữ liệu không hợp lệ.');
+      }
+    });
+    const exitCode = await new Promise((resolve, reject) => {
+      child.once('error', reject);
+      child.once('close', resolve);
+    });
+    task.child = null;
+    if (task.cancelled) return { cancelled: true };
+    if (exitCode !== 0 || workerError) throw workerError || new Error(`Không chạy được bộ dịch cục bộ. ${stderr.trim()}`);
+    if (!Array.isArray(finalResult?.translations) || finalResult.translations.length !== texts.length) {
+      throw new Error('Bộ dịch không trả đủ kết quả.');
+    }
+    progress(100, 'Đã dịch xong các dòng chữ Trung.');
+    return { translations: finalResult.translations };
+  } catch (error) {
+    if (task.cancelled || error.message === 'TRANSLATION_CANCELLED') return { cancelled: true };
+    throw error;
+  } finally {
+    activeTasks.delete(id);
+  }
+}
 ipcMain.handle('task:cancel', async (_event, id) => {
   const task = activeTasks.get(id);
   if (!task) return false;
   task.cancelled = true;
+  if (task.downloadController) task.downloadController.abort();
   if (task.worker) await task.worker.terminate().catch(() => {});
   if (task.child && !task.child.killed) task.child.kill();
   return true;
@@ -198,7 +269,24 @@ async function runPackagedSmokeTest(win, filePath) {
     })()`);
     const scan = await win.webContents.executeJavaScript(`window.dichvideo.runTask(${JSON.stringify({ id: 'packaged-smoke-ocr', stage: 'ocr', token, durationMs: video.durationMs })})`);
     if (scan.cancelled || !scan.report?.tracks?.length) throw new Error('OCR không trả về track nào từ video fixture.');
-    scan.report.tracks[0].translatedText = 'Xin chào thế giới';
+    let smokeTranslation;
+    if (process.env.DICHVIDEO_SMOKE_TRANSLATION === '1') {
+      const sourceModel = process.env.DICHVIDEO_SMOKE_TRANSLATION_MODEL_DIR;
+      if (sourceModel) {
+        const targetModel = path.join(app.getPath('userData'), 'models', 'opus-mt-zh-vi');
+        await fsp.mkdir(targetModel, { recursive: true });
+        for (const name of ['config.json', 'model.bin', 'shared_vocabulary.json', 'source.spm', 'target.spm']) {
+          await fsp.copyFile(path.join(sourceModel, name), path.join(targetModel, name));
+        }
+      }
+      smokeTranslation = await win.webContents.executeJavaScript(`window.dichvideo.runTask(${JSON.stringify({
+        id: 'packaged-smoke-translation', stage: 'translation', texts: [scan.report.tracks[0].text],
+      })})`);
+      if (smokeTranslation.cancelled || !smokeTranslation.translations?.[0]) throw new Error('Dịch tự động không trả kết quả.');
+      scan.report.tracks[0].translatedText = smokeTranslation.translations[0];
+    } else {
+      scan.report.tracks[0].translatedText = 'Xin chào thế giới';
+    }
     const exportResult = await win.webContents.executeJavaScript(`window.dichvideo.runTask(${JSON.stringify({
       id: 'packaged-smoke-export', stage: 'mp4Export', token, durationMs: video.durationMs,
       cues: [{ startMs: scan.report.tracks[0].firstSeenMs, endMs: scan.report.tracks[0].endMs, text: scan.report.tracks[0].translatedText }],
@@ -222,6 +310,7 @@ async function runPackagedSmokeTest(win, filePath) {
       videoName: path.basename(resolvedPath),
       durationMs: video.durationMs,
       recognizedTracks: scan.report.tracks.map(track => track.text),
+      ...(smokeTranslation ? { translatedTracks: smokeTranslation.translations } : {}),
       exportedVideo: path.basename(exportResult.filePath),
       exportedBytes: exportResult.bytes,
       exportedDurationMs: exportedVideo.durationMs,

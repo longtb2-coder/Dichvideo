@@ -2,7 +2,7 @@
 
 ## Windows desktop (đang triển khai)
 
-Bản desktop Windows 10/11 nằm trong thư mục [`desktop`](desktop/), dùng Electron với giao diện tiếng Việt. Hiện đã nhập/xem trước video, quét OCR tiếng Trung giản thể cục bộ, sửa bản dịch thủ công, xuất SRT và MP4 có phụ đề tiếng Việt, giữ âm thanh gốc. Dịch tự động, LaMa, nhận dạng lời thoại, VieNeu TTS và phối giọng Việt chưa hoàn thiện trên Windows. Xem [trạng thái port, kiểm thử, ghi chú giấy phép và cách build](docs/WINDOWS_DESKTOP.md). Installer `.exe` là bản thử nghiệm, chưa phát hành chính thức.
+Bản desktop Windows 10/11 nằm trong thư mục [`desktop`](desktop/), dùng Electron với giao diện tiếng Việt. Hiện đã nhập/xem trước video, quét OCR tiếng Trung giản thể cục bộ, dịch tự động Trung→Việt cục bộ (tải mô hình khoảng 82 MB ở lần đầu), sửa bản dịch, xuất SRT và MP4 có phụ đề tiếng Việt, giữ âm thanh gốc. LaMa, nhận dạng lời thoại, VieNeu TTS và phối giọng Việt chưa hoàn thiện trên Windows. Xem [trạng thái port, kiểm thử, ghi chú giấy phép và cách build](docs/WINDOWS_DESKTOP.md). Installer `.exe` là bản thử nghiệm, chưa phát hành chính thức.
 
 Ứng dụng Android chuyên chuyển thể video phim Trung Quốc sang tiếng Việt. Dự án ưu tiên xử lý miễn phí/mã nguồn mở, chạy nền và giữ nguyên video nguồn.
 

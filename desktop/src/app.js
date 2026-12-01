@@ -126,8 +126,49 @@ function showReport(value) {
   document.getElementById('reportEmpty').hidden = tracks.length > 0;
   rows.innerHTML = tracks.map((track, index) => `<tr><td>${formatTimestamp(track.firstSeenMs)}–${formatTimestamp(track.endMs)}</td><td class="source-text">${escapeHtml(track.text)}</td><td><input class="translation-input" data-translation="${index}" value="${escapeAttribute(track.translatedText || '')}" placeholder="Nhập bản dịch tiếng Việt"></td><td>${track.confidence}%</td></tr>`).join('');
   document.getElementById('saveSrt').disabled = tracks.length === 0;
+  document.getElementById('translateAll').disabled = tracks.length === 0;
   document.getElementById('exportButton').disabled = tracks.length === 0;
   document.getElementById('reportDialog').showModal();
+}
+
+async function addTranslationJob() {
+  if (!report?.tracks?.length) return;
+  const inputs = [...document.querySelectorAll('[data-translation]')];
+  const pending = report.tracks.map((track, index) => ({ track, index }))
+    .filter(({ index }) => !inputs[index]?.value.trim());
+  if (!pending.length) {
+    toast('Các dòng chữ đã có bản dịch. Bạn có thể sửa trực tiếp nếu cần.');
+    return;
+  }
+  const button = document.getElementById('translateAll');
+  button.disabled = true;
+  const job = { id: crypto.randomUUID(), name: 'Dịch Trung → Việt cục bộ', status: 'running', progress: 0, message: 'Đang chuẩn bị mô hình' };
+  jobs.push(job);
+  renderJobs();
+  try {
+    const result = await window.dichvideo.runTask({ id: job.id, stage: 'translation', texts: pending.map(({ track }) => track.text) });
+    if (result.cancelled) {
+      job.status = 'cancelled';
+      job.message = 'Đã hủy';
+    } else {
+      result.translations.forEach((translatedText, position) => {
+        const { track, index } = pending[position];
+        track.translatedText = translatedText;
+        if (inputs[index]) inputs[index].value = translatedText;
+      });
+      job.status = 'completed';
+      job.progress = 100;
+      job.message = 'Đã dịch xong';
+      toast(`Đã dịch ${result.translations.length} dòng chữ sang tiếng Việt.`);
+    }
+  } catch (error) {
+    job.status = 'failed';
+    job.message = error?.message || 'Dịch tự động gặp lỗi';
+    toast(job.message);
+  } finally {
+    button.disabled = false;
+    renderJobs();
+  }
 }
 
 function collectTranslatedCues() {
@@ -211,8 +252,9 @@ document.querySelectorAll('.tool.unavailable').forEach(button => button.addEvent
   renderJobs();
   toast(`${name}: backend Windows chưa được port.`);
 }));
-document.getElementById('detailsButton').addEventListener('click', () => toast('Đã có OCR, biên tập bản dịch thủ công, xuất SRT và MP4 giữ tiếng gốc. Dịch tự động, LaMa, ASR, VieNeu TTS và lồng tiếng đang chờ backend Windows.'));
+document.getElementById('detailsButton').addEventListener('click', () => toast('Đã có OCR, dịch Trung→Việt cục bộ, biên tập bản dịch, xuất SRT và MP4 giữ tiếng gốc. LaMa, ASR, VieNeu TTS và lồng tiếng đang chờ backend Windows.'));
 document.getElementById('exportButton').addEventListener('click', addMp4ExportJob);
+document.getElementById('translateAll').addEventListener('click', addTranslationJob);
 document.getElementById('closeReport').addEventListener('click', () => document.getElementById('reportDialog').close());
 document.getElementById('saveSrt').addEventListener('click', async () => {
   if (!report) return;

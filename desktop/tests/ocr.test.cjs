@@ -36,6 +36,7 @@ test('Electron runtime imports a video, captures frames and completes OCR end to
   const resultFile = path.join(os.tmpdir(), `dichvideo-smoke-${randomUUID()}.json`);
   const userDataPath = `${resultFile}.data`;
   const exportedVideoPath = path.join(userDataPath, 'translated-output.mp4');
+  const translationModelPath = process.env.DICHVIDEO_TEST_TRANSLATION_MODEL_DIR;
   let stdout = '';
   let stderr = '';
   const child = spawn(electronPath, [appDirectory, `--smoke-video=${fixture}`], {
@@ -45,6 +46,11 @@ test('Electron runtime imports a video, captures frames and completes OCR end to
       DICHVIDEO_SMOKE_RESULT_FILE: resultFile,
       DICHVIDEO_SMOKE_USER_DATA: userDataPath,
       DICHVIDEO_SMOKE_EXPORT_FILE: exportedVideoPath,
+      ...(translationModelPath ? {
+        DICHVIDEO_SMOKE_TRANSLATION: '1',
+        DICHVIDEO_SMOKE_TRANSLATION_MODEL_DIR: translationModelPath,
+        DICHVIDEO_PYTHON: process.env.DICHVIDEO_PYTHON || 'python',
+      } : {}),
     },
     windowsHide: true,
   });
@@ -60,6 +66,10 @@ test('Electron runtime imports a video, captures frames and completes OCR end to
     assert.equal(exitCode, 0, `${JSON.stringify(result)}\n${stdout}\n${stderr}`);
     assert.equal(result.result, 'passed');
     assert.ok(result.recognizedTracks.some(text => text.replace(/\s/gu, '').includes('你好世界')));
+    if (translationModelPath) {
+      assert.ok(result.translatedTracks?.length === 1 && result.translatedTracks[0].length > 0, JSON.stringify(result));
+      assert.doesNotMatch(result.translatedTracks[0], /[\u3400-\u9fff]/u);
+    }
     assert.ok(result.exportedBytes >= 1024);
     assert.ok(Math.abs(result.exportedDurationMs - 2000) <= 50, `Thời lượng đầu ra lệch quá 50 ms: ${result.exportedDurationMs}`);
     assert.equal((await fs.stat(exportedVideoPath)).size, result.exportedBytes);
