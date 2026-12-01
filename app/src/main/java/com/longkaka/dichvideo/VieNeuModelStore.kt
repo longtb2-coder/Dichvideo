@@ -43,9 +43,25 @@ class VieNeuModelStore(context: Context) {
     ): Installed = synchronized(INSTALL_LOCK) {
         val lockFile = File(root, ".install.lock")
         java.io.RandomAccessFile(lockFile, "rw").channel.use { channel ->
-            channel.lock().use {
-                ensureInstalledLocked(voiceId, isCancelled, progress)
+            // Do not block forever in FileChannel.lock(): a second worker/process
+            // may own the install lock. Poll cancellably so the user can stop a
+            // queued voice install instead of leaving an unresponsive foreground job.
+            while (true) {
+                if (isCancelled()) throw InterruptedException("Đã hủy chờ cài đặt VieNeu.")
+                val fileLock = try {
+                    channel.tryLock()
+                } catch (_: java.nio.channels.OverlappingFileLockException) {
+                    null
+                }
+                if (fileLock != null) {
+                    fileLock.use {
+                        if (isCancelled()) throw InterruptedException("Đã hủy cài đặt VieNeu.")
+                        return@use ensureInstalledLocked(voiceId, isCancelled, progress)
+                    }
+                }
+                Thread.sleep(250L)
             }
+            error("Không thể lấy khóa cài đặt VieNeu.")
         }
     }
 
