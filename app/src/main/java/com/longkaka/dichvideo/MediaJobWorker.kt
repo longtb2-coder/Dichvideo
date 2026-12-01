@@ -40,6 +40,15 @@ class MediaJobWorker(context: Context, params: WorkerParameters) : Worker(contex
             val message = output.getString("message") ?: "Tác vụ đã hoàn thành."
             postCompletionNotification("DICHVIDEO AI đã hoàn thành", message)
             Result.success(output)
+        } catch (cancelled: InterruptedException) {
+            Thread.currentThread().interrupt()
+            if (!isStopped) {
+                postCompletionNotification("DICHVIDEO AI đã dừng", "Tác vụ đã được dừng theo yêu cầu.")
+            }
+            Result.failure(Data.Builder()
+                .putString("error_type", "CANCELLED")
+                .putString("error", "Tác vụ đã dừng theo yêu cầu.")
+                .build())
         } catch (memory: OutOfMemoryError) {
             System.gc()
             val message = "Thiết bị không đủ bộ nhớ. Tác vụ đã dừng an toàn; hãy thử video ngắn hơn hoặc giảm độ phân giải."
