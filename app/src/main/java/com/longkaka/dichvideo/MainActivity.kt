@@ -762,12 +762,19 @@ class MainActivity : AppCompatActivity() {
                     }
                     val outputPath = info.outputData.getString("output_path")
                     val completedAction = info.outputData.getString("job_action")
-                    if (completedAction == MediaJobWorker.ACTION_EXPORT_FULL_DIALOGUE && !outputPath.isNullOrBlank()) {
+                    val videoExportActions = setOf(
+                        MediaJobWorker.ACTION_EXPORT_FULL_DIALOGUE,
+                        MediaJobWorker.ACTION_ONE_TAP,
+                        MediaJobWorker.ACTION_EXPORT_SUBTITLES
+                    )
+                    val exportedVideo = completedAction in videoExportActions &&
+                        !outputPath.isNullOrBlank() && File(outputPath).isFile
+                    if (exportedVideo) {
                         getSharedPreferences("dichvideo", MODE_PRIVATE).edit()
                             .putString("latest_exported_video_path", outputPath)
                             .apply()
-                        status.text = "Đã xuất MP4 thành công: ${File(outputPath).name}"
-                        addOutputAction(outputPath)
+                        status.text = "Đã xuất MP4 thành công: ${File(outputPath!!).name}"
+                        addOutputAction(outputPath!!)
                     }
                     info.outputData.getString("tts_manifest_path")?.let { path ->
                         getSharedPreferences("dichvideo", MODE_PRIVATE).edit()
@@ -775,11 +782,13 @@ class MainActivity : AppCompatActivity() {
                             .putString("latest_tts_source_timeline_path", info.outputData.getString("source_timeline_path"))
                             .apply()
                     }
-                    if (info.outputData.getString("job_action") == MediaJobWorker.ACTION_TTS_SAMPLE && !outputPath.isNullOrBlank()) {
+                    if (completedAction == MediaJobWorker.ACTION_TTS_SAMPLE && !outputPath.isNullOrBlank()) {
                         ttsPreviewPath = outputPath
                         status.text = "Đã tạo giọng đọc thử. Bấm NGHE GIỌNG ĐỌC MẪU VỪA TẠO để nghe."
-                    } else {
-                        status.text = info.progress.getString("message") ?: info.outputData.getString("message") ?: "Tác vụ nền hoàn tất."
+                    } else if (!exportedVideo) {
+                        status.text = info.outputData.getString("message")
+                            ?: info.progress.getString("message")
+                            ?: "Tác vụ nền hoàn tất."
                     }
                 }
                 androidx.work.WorkInfo.State.FAILED -> {
