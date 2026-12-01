@@ -5,4 +5,3 @@ desktop/out/
 desktop/package-lock.json
 desktop/chi_sim.traineddata
 nsis-build.log
-desktop/tests/fixtures/chinese-caption.mp4
