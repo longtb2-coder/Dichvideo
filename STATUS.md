@@ -238,3 +238,13 @@ Giới hạn còn lại:
 - Đã tăng phiên bản trong commit `6cb47ff0a6f7542bf2822b89f0eae0fccf785e72`: versionCode 17, versionName 1.1.15. CI/release chạy theo các commit sau; phải xác minh tag cuối cùng trỏ đúng commit mới nhất trước khi gửi APK.
 - Môi trường hiện tại không có Android SDK, adb hoặc emulator; chưa thể cài APK và tái hiện thao tác trên điện thoại. Không tuyên bố đã kiểm thử runtime Android hoặc video MP4 thật.
 - Việc còn phải xác nhận: CI/release của `1.1.15` phải thành công; kiểm tra log test; sau đó cần Android thật để xác nhận nút dừng hoạt động, tải tài nguyên xong không tải lại, app thoát/mở lại bình thường và pipeline xuất video.
+
+
+## 17. Sửa lỗi ghi nhận MP4 sau tác vụ — 01/12/2026
+- Commit: `91bb69419f24dfcdbbc8fe4714881f647d25be97`.
+- Xác định lỗi trong `MainActivity.renderBackgroundJobInfo()`: chỉ lưu và hiện nút mở MP4 khi action là `ACTION_EXPORT_FULL_DIALOGUE`; quy trình tự động một chạm (`ACTION_ONE_TAP`) và xuất phụ đề (`ACTION_EXPORT_SUBTITLES`) có trả `output_path` nhưng UI không lưu/không hiện nút mở. Đồng thời thông báo thành công của xuất MP4 bị dòng trạng thái chung ghi đè.
+- Đã sửa: nhận diện đủ ba loại tác vụ xuất video, chỉ lưu đường dẫn khi tệp thực sự tồn tại, hiện nút mở MP4 và giữ thông báo thành công thay vì ghi đè.
+- Phiên bản mã nguồn hiện trên nhánh main là `versionCode 17 / versionName 1.1.15` (đã được nâng từ trước commit này); không tăng thêm phiên bản trong commit sửa UI.
+- CI và phát hành cho commit này đang chạy; chưa có APK xác nhận chứa sửa đổi.
+- Đã kiểm tra tệp mẫu đầu vào `16607.mp4` bằng FFprobe/FFmpeg trong môi trường: 127.313 giây, 1080x1920, 30 FPS, H.264/AAC; giải mã toàn bộ tệp nguồn không báo lỗi. Đây chỉ là kiểm tra video nguồn, chưa phải chạy pipeline Android.
+- Môi trường hiện tại không có Android SDK, adb hoặc thiết bị giả lập; không thể cài APK và chạy quy trình xuất MP4 thật tại đây. Không ghi nhận nghiệm thu chất lượng xóa chữ, đồng bộ âm thanh hay độ mượt trên điện thoại.
