@@ -202,3 +202,10 @@ Giới hạn còn lại:
 5. Sau khi có runtime Android thật, xuất MP4, phát lại và đánh giá chất lượng trước khi nâng mức trạng thái.
 6. Chỉ phát hành APK tiếp theo khi có sửa đổi có ích và CI đạt; không tạo APK chỉ để thay đổi số phiên bản.
 
+## 14. Tối ưu mặt nạ nét chữ — 01/12/2026
+- Commit mã xử lý: `f31c4d3a400b74c4eb7278f8265270d3f0d643ef`.
+- Commit kiểm thử bổ sung: `2db9b902643a1872171400eb044459efdf383554`.
+- `GlyphPixelMaskBuilder` trước đây quét toàn bộ ảnh để giãn mặt nạ 1 pixel, dù chữ chỉ chiếm một vùng nhỏ. Nay giãn mặt nạ trong phạm vi các cửa sổ OCR và đếm pixel ngay khi thêm điểm ảnh; giữ nguyên quy tắc không tô kín cả khung OCR.
+- Bổ sung kiểm tra đơn vị cho viền giãn 1 pixel và xác nhận vùng lân cận ngoài nét chữ vẫn không bị chọn.
+- CI và workflow phát hành cho commit `2db9b902` đang chạy tại thời điểm cập nhật. Chưa tuyên bố đạt cho tới khi workflow kết thúc.
+- Đây là tối ưu tính toán mask, không phải bằng chứng chất lượng inpainting đã đạt. Cần benchmark trên Android và kiểm tra video MP4 thực tế trước khi kết luận.
