@@ -24,6 +24,8 @@ import android.widget.SeekBar
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import java.io.File
 import java.util.concurrent.Executors
 import androidx.work.BackoffPolicy
 import androidx.work.ExistingWorkPolicy
@@ -43,6 +45,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var scanResultText: TextView
     private var currentVideoUri: Uri? = null
     private var ttsPreviewPath: String? = null
+    private var lastOutputActionPath: String? = null
     private var ttsPreviewPlayer: MediaPlayer? = null
     private val importedVideos = mutableListOf<Uri>()
     private val scanExecutor = Executors.newSingleThreadExecutor()
@@ -128,6 +131,7 @@ class MainActivity : AppCompatActivity() {
         }
 
     private fun resetScreen(titleText: String, subtitleText: String) {
+        lastOutputActionPath = null
         screenRoot.removeAllViews()
         val brandRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -255,6 +259,7 @@ class MainActivity : AppCompatActivity() {
         }
         screenRoot.addView(updateButton, matchWrap().apply { topMargin = dp(16) })
         addSectionNote("Các chức năng đang được hoàn thiện theo từng giai đoạn. Chỉ hiển thị những thao tác hiện có trong ứng dụng.")
+        restoreLastExportAction()
     }
 
     private fun showSourceModule() {
@@ -366,6 +371,7 @@ class MainActivity : AppCompatActivity() {
         screenRoot.addView(scanResultText, matchWrap())
         addSectionNote("Tự động: nhận dạng và dịch lời thoại → tạo giọng VieNeu → xử lý chữ Trung bằng OCR/LaMa → ghép âm thanh, phụ đề và xuất MP4. Các công cụ chuyên sâu không còn chen vào màn hình chính.")
         addBackButton()
+        restoreLastExportAction()
     }
 
     private fun showVoiceSubtitleSettings() {
@@ -746,6 +752,14 @@ class MainActivity : AppCompatActivity() {
                         prefs.apply()
                     }
                     val outputPath = info.outputData.getString("output_path")
+                    val completedAction = info.outputData.getString("job_action")
+                    if (completedAction == MediaJobWorker.ACTION_EXPORT_FULL_DIALOGUE && !outputPath.isNullOrBlank()) {
+                        getSharedPreferences("dichvideo", MODE_PRIVATE).edit()
+                            .putString("latest_exported_video_path", outputPath)
+                            .apply()
+                        status.text = "Đã xuất MP4 thành công: ${File(outputPath).name}"
+                        addOutputAction(outputPath)
+                    }
                     info.outputData.getString("tts_manifest_path")?.let { path ->
                         getSharedPreferences("dichvideo", MODE_PRIVATE).edit()
                             .putString("latest_tts_manifest_path", path)
@@ -768,6 +782,42 @@ class MainActivity : AppCompatActivity() {
                     status.text = "Tác vụ nền đã bị hủy."
                 }
                 else -> status.text = "Tác vụ đang chờ hệ thống chạy…"
+        }
+    }
+
+    private fun restoreLastExportAction() {
+        val path = getSharedPreferences("dichvideo", MODE_PRIVATE)
+            .getString("latest_exported_video_path", null) ?: return
+        addOutputAction(path)
+    }
+
+    private fun addOutputAction(path: String) {
+        val file = File(path)
+        if (!file.isFile || !file.canRead()) return
+        if (lastOutputActionPath == path) return
+        lastOutputActionPath = path
+        addAction("▶  MỞ VIDEO MP4 ĐÃ XUẤT", { openExportedVideo(path) })
+        addSectionNote("Video đã lưu tại: ${file.absolutePath}")
+    }
+
+    private fun openExportedVideo(path: String) {
+        val file = File(path)
+        if (!file.isFile || !file.canRead()) {
+            status.text = "Không tìm thấy video đã xuất. Có thể tệp đã bị xóa."
+            lastOutputActionPath = null
+            return
+        }
+        try {
+            val contentUri = FileProvider.getUriForFile(
+                this, "${BuildConfig.APPLICATION_ID}.fileprovider", file
+            )
+            val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(contentUri, "video/mp4")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(viewIntent, "Mở video đã xuất"))
+        } catch (error: Exception) {
+            status.text = "Không mở được video: ${error.message ?: "thiết bị không có trình phát phù hợp"}"
         }
     }
 
