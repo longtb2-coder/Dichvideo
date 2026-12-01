@@ -1,5 +1,9 @@
 # DICHVIDEO AI
 
+## Windows desktop (đang triển khai)
+
+Bản desktop Windows 10/11 nằm trong thư mục [`desktop`](desktop/), dùng Electron để cung cấp giao diện tiếng Việt, nhập và xem trước video. OCR, dịch, LaMa, SenseVoice, VieNeu, phối âm và xuất MP4 hiện vẫn chỉ có trong mã Android hoặc chưa hoàn thiện; chưa có backend Windows cho các chức năng này. Xem [trạng thái port và cách build](docs/WINDOWS_DESKTOP.md). Workflow Windows tạo installer `.exe` dưới dạng artifact; chưa có kết quả build Windows xác nhận.
+
 Ứng dụng Android chuyên chuyển thể video phim Trung Quốc sang tiếng Việt. Dự án ưu tiên xử lý miễn phí/mã nguồn mở, chạy nền và giữ nguyên video nguồn.
 
 ## Trạng thái thực tế (2026-11-29)

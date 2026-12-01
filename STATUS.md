@@ -1,5 +1,14 @@
 # DICHVIDEO — HỒ SƠ TIẾN ĐỘ DỰ ÁN
 
+## 18. Desktop Windows — 01/12/2026
+- Bắt đầu trên nhánh riêng `desktop/windows-shell`, tạo từ `main` tại commit `6a412bde1198bd96d4e881ba4656c2b1a2e6800b`.
+- Thêm shell Electron cho Windows 10/11 với giao diện tối tiếng Việt, chọn video qua hộp thoại native, preview/phát/tua/toàn màn hình và timeline cơ bản.
+- Thêm danh sách tác vụ với trạng thái chưa có backend và thao tác hủy/xóa tác vụ đang chờ. Chưa có worker xử lý nên không có tiến trình xử lý thật.
+- Thêm hợp đồng adapter Windows với `AbortSignal` và callback tiến độ để tích hợp backend port sau này.
+- OCR, dịch, LaMa, SenseVoice, VieNeu TTS, phối âm và xuất MP4 chưa được port. Mã Android trong `app/` được giữ nguyên; không tạo hoặc phát hành APK.
+- Thêm workflow Windows để cài dependencies và đóng gói NSIS `.exe` thành artifact. Chưa chạy được workflow hoặc xác minh app/installer trên Windows.
+- Chi tiết: [docs/WINDOWS_DESKTOP.md](docs/WINDOWS_DESKTOP.md).
+
 Cập nhật: 29/11/2026 (giờ Việt Nam)
 
 > Đây là hồ sơ bàn giao bắt buộc của dự án. Khi tiếp tục ở cuộc trò chuyện mới, hãy đọc file này trước khi đề xuất hoặc sửa mã. Không đánh dấu chức năng "hoàn thành" chỉ vì đã có mã nguồn hoặc CI xanh.
