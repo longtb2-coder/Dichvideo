@@ -167,3 +167,38 @@ Giới hạn còn lại:
 - Khóa cài đặt VieNeu dùng chung giữa các worker: tác vụ tạo giọng mẫu và tác vụ dịch video không thể cùng lúc tải/ghi đè một bộ model, từ điển hoặc voice asset. Khóa được bảo vệ trong cùng tiến trình và bằng file lock trên thiết bị.
 - Mục tiêu: tài nguyên đã tải đủ được kiểm tra và tái sử dụng; không tải lặp do hai luồng nền chạy đồng thời.
 - Chưa coi là nghiệm thu cho tới khi Android CI thành công và có kiểm tra thực tế việc tải một lần, chạy lại không tải lại, thông báo hoàn thành/thất bại.
+
+## 13. Cập nhật kiểm tra kỹ thuật ngày 01/12/2026
+
+### Mốc mã nguồn và bản APK
+- Commit mới nhất đã kiểm tra: `47467cf9e31ac2a98bb8eff9cb4d9ea8e642f429`.
+- CI Android: [run 46450762772](https://github.com/longtb2-coder/Dichvideo/actions/runs/46450762772) — **success**.
+- Workflow phát hành: [run 46450762810](https://github.com/longtb2-coder/Dichvideo/actions/runs/46450762810) — **success**.
+- Release hiện tại: [DICHVIDEO AI v1.1.13](https://github.com/longtb2-coder/Dichvideo/releases/tag/v1.1.13), target đúng commit `47467cf9`.
+- APK: [DICHVIDEO.apk](https://github.com/longtb2-coder/Dichvideo/releases/download/v1.1.13/DICHVIDEO.apk), dung lượng 81,188,277 byte.
+- Workflow phát hành đã chạy bước xác minh chữ ký trùng với bản phát hành đang có và báo thành công.
+- Các kết quả trên xác nhận CI và đóng gói APK; **không xác nhận xử lý video thật trên điện thoại**.
+
+### Rà soát luồng xuất và xóa chữ
+- `DialogueVideoCompositionExporter` tạo file `DICHVIDEO_full_<timestamp>.mp4` trong `context.getExternalFilesDir(Environment.DIRECTORY_MOVIES)`; nếu không có vùng external app-specific thì fallback về `context.filesDir/Movies`. Đây là vùng Movies riêng của ứng dụng, không phải thư mục Movies công khai.
+- Bộ xuất hiện kiểm tra file, thời lượng, track hình/tiếng, giải mã khung hình đầu/giữa/cuối và gói âm thanh đầu tiên. Đây là kiểm tra cấu trúc cơ bản, chưa thay thế việc phát lại và xem chất lượng toàn bộ video.
+- `LaMaVideoTextRemovalEffect` đưa từng frame qua worker CPU riêng; `TemporalTextRemovalFrameSession` dựng mask và gọi LaMa cho mỗi frame có chữ, sau đó giữ lịch sử một frame để ổn định tạm thời.
+- Với video 127 giây/30 FPS, số frame đầu ra lý thuyết khoảng 3.819. Nếu vùng chữ hoạt động trong phần lớn thời lượng, số lượt suy luận LaMa có thể lên tới hàng nghìn. Chưa có benchmark trên điện thoại mục tiêu; đây là rủi ro hiệu năng ưu tiên cao.
+- Mỗi frame hiện còn tạo mảng pixel toàn khung, dựng mask, quét mask để tìm crop, tạo tensor và thực hiện suy luận ONNX. Cần đo và tối ưu allocations/scan/crop trước khi kết luận tốc độ đáp ứng.
+- OCR đang lấy mẫu với bước `max(300ms, duration/450)`; vùng chữ xuất hiện ngắn hoặc thay đổi nhanh có thể bị bỏ sót.
+- Temporal consistency hiện là block matching giới hạn ±8 pixel, không phải optical flow đầy đủ. Không được tuyên bố đã giải quyết mọi chuyển động hoặc nhấp nháy.
+
+### Đánh giá thực tế hiện tại
+- Đã kiểm tra mã nguồn, metadata và một số khung hình của video mẫu `16607.mp4` trong thư viện.
+- Môi trường làm việc không có Android emulator/thiết bị ARM64 được nối để cài APK và chạy pipeline. Vì vậy chưa tạo được video đầu ra từ ứng dụng trong phiên kiểm tra này.
+- Chưa thể đánh giá đạt/chưa đạt về độ sạch chữ, bóng chữ, phục hồi nền, nhấp nháy, thời gian xử lý, nhiệt độ, đồng bộ phụ đề/giọng và phát lại MP4.
+- Trạng thái sản phẩm: **đã có mã + CI/release đạt; chưa nghiệm thu video thực tế; chưa hoàn thành**.
+
+### Kế hoạch kỹ thuật tiếp theo
+1. Tạo benchmark/instrumentation cho bộ LaMa theo độ phân giải, diện tích mask, số frame và thời gian/frame; ghi peak memory và lỗi OOM.
+2. Tối ưu đường xử lý pixel/mask: giới hạn xử lý vào vùng ROI, tránh quét và cấp phát toàn khung nhiều lần nếu có thể mà vẫn bảo toàn pixel ngoài mask.
+3. Đánh giá chiến lược xử lý theo track và chuyển động; không tái sử dụng ảnh đã phục hồi qua nhiều frame nếu có thể làm sai nền động.
+4. Bổ sung test trên video mẫu ngắn và dài; kiểm tra đầu, giữa, cuối cùng các điểm chuyển cảnh và vị trí chữ di chuyển.
+5. Sau khi có runtime Android thật, xuất MP4, phát lại và đánh giá chất lượng trước khi nâng mức trạng thái.
+6. Chỉ phát hành APK tiếp theo khi có sửa đổi có ích và CI đạt; không tạo APK chỉ để thay đổi số phiên bản.
+
