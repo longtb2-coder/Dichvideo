@@ -209,3 +209,11 @@ Giới hạn còn lại:
 - Bổ sung kiểm tra đơn vị cho viền giãn 1 pixel và xác nhận vùng lân cận ngoài nét chữ vẫn không bị chọn.
 - CI và workflow phát hành cho commit `2db9b902` đang chạy tại thời điểm cập nhật. Chưa tuyên bố đạt cho tới khi workflow kết thúc.
 - Đây là tối ưu tính toán mask, không phải bằng chứng chất lượng inpainting đã đạt. Cần benchmark trên Android và kiểm tra video MP4 thực tế trước khi kết luận.
+
+## 15. Lưu và mở video MP4 sau khi xuất — 01/12/2026
+- Commit giao diện/kết quả: `b7be3818d41a09022f483ed3209946498093710b`.
+- Khi tác vụ `ACTION_EXPORT_FULL_DIALOGUE` hoàn tất, app lưu `latest_exported_video_path` vào SharedPreferences.
+- Màn hình chính và màn hình dịch video khôi phục nút **MỞ VIDEO MP4 ĐÃ XUẤT** nếu tệp còn tồn tại; đường dẫn lưu đầy đủ được hiển thị.
+- Thêm AndroidX FileProvider và cấu hình đường dẫn cho cả thư mục Movies external app-specific lẫn fallback nội bộ để mở video an toàn bằng ứng dụng phát video.
+- Đã tăng `versionCode` lên 16 và `versionName` lên 1.1.14 để bản cập nhật có thể nâng cấp trên bản 1.1.13.
+- CI và workflow phát hành trên commit mới nhất cần hoàn tất trước khi cung cấp APK. Việc thêm nút mở MP4 chưa được kiểm tra trên thiết bị Android thực tế.
