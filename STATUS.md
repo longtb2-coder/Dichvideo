@@ -217,3 +217,12 @@ Giới hạn còn lại:
 - Thêm AndroidX FileProvider và cấu hình đường dẫn cho cả thư mục Movies external app-specific lẫn fallback nội bộ để mở video an toàn bằng ứng dụng phát video.
 - Đã tăng `versionCode` lên 16 và `versionName` lên 1.1.14 để bản cập nhật có thể nâng cấp trên bản 1.1.13.
 - CI và workflow phát hành trên commit mới nhất cần hoàn tất trước khi cung cấp APK. Việc thêm nút mở MP4 chưa được kiểm tra trên thiết bị Android thực tế.
+
+
+## 16. Tối ưu đường xử lý pixel LaMa — 01/12/2026
+- Commit: `3cca2bd3d30af4d5980336654e409ca698cde819`.
+- `LaMaInpaintingEngine` trước đây gọi `Bitmap.getPixel()` và `Bitmap.setPixel()` lặp từng pixel trong vùng crop. Nay đọc toàn khung bằng `getPixels()`, lấy crop từ mảng RAM và ghi lại crop bằng một lần `setPixels()`. Mặt nạ và nguyên tắc chỉ thay đổi pixel được chọn vẫn được giữ.
+- Mục tiêu là giảm chi phí JNI và thời gian xử lý trên mỗi frame; chưa có benchmark nên không ghi nhận mức tăng tốc cụ thể, cũng chưa khẳng định chất lượng/hình ảnh đầu ra.
+- Android CI run `46553929768` đang queued tại thời điểm cập nhật; cần chờ kết quả.
+- **Lưu ý bản phát hành:** tag `v1.1.14` hiện tồn tại nhưng API GitHub cho biết tag đang trỏ tới commit `789afdf327003209e384a1145f80eac8ae2bc5db`, không phải HEAD `729b3288...` hoặc commit tối ưu mới. Không được coi APK v1.1.14 hiện có là bản chứa đầy đủ các thay đổi mới nhất. Cần kiểm tra lại workflow phát hành và target commit trước khi gửi APK.
+- Chưa có thiết bị Android/emulator để chạy video mẫu xuyên pipeline; chất lượng xóa chữ, độ mượt, nhiệt độ, RAM và thời gian xuất vẫn chưa nghiệm thu.
