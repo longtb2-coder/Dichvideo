@@ -4,7 +4,9 @@ const fsp = require('node:fs/promises');
 const { Readable } = require('node:stream');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
-const ffmpegPath = require('ffmpeg-static');
+const ffmpegPath = app.isPackaged
+  ? path.join(process.resourcesPath, 'app.asar.unpacked', 'node_modules', 'ffmpeg-static', 'ffmpeg.exe')
+  : require('ffmpeg-static');
 const { createChineseOcrWorker, recognizeFrame, addTracks, createOcrReport } = require('./src/processing/ocr.cjs');
 const { formatSrt } = require('./src/processing/subtitles.cjs');
 const { exportSubtitleBurnIn } = require('./src/processing/video-export.cjs');
