@@ -226,3 +226,15 @@ Giới hạn còn lại:
 - Android CI run `46553929768` đang queued tại thời điểm cập nhật; cần chờ kết quả.
 - **Lưu ý bản phát hành:** tag `v1.1.14` hiện tồn tại nhưng API GitHub cho biết tag đang trỏ tới commit `789afdf327003209e384a1145f80eac8ae2bc5db`, không phải HEAD `729b3288...` hoặc commit tối ưu mới. Không được coi APK v1.1.14 hiện có là bản chứa đầy đủ các thay đổi mới nhất. Cần kiểm tra lại workflow phát hành và target commit trước khi gửi APK.
 - Chưa có thiết bị Android/emulator để chạy video mẫu xuyên pipeline; chất lượng xóa chữ, độ mượt, nhiệt độ, RAM và thời gian xuất vẫn chưa nghiệm thu.
+
+
+## 17. Điều tra lỗi bản 1.1.14 và sửa khả năng dừng tác vụ — 01/12/2026
+- Xác minh release GitHub `v1.1.14`: tag trỏ tới commit `3cca2bd3d30af4d5980336654e409ca698cde819`; workflow phát hành run `46553930023` thành công, gồm biên dịch APK ký số và kiểm tra chữ ký. Điều này chỉ xác nhận APK được biên dịch/phát hành, không xác nhận chạy ổn trên điện thoại.
+- Android CI run `46553965879` trên commit `a7fd50c728bbcab95717d611b9f7d1d3340c4c25` thành công: `testDebugUnitTest` và `assembleDebug` đều BUILD SUCCESSFUL. Các bài test này là unit test JVM, không chạy ứng dụng trên Android thật.
+- Đối chiếu luồng VieNeu: nút tải mẫu đưa Worker vào foreground, nhưng giao diện trước đây không cung cấp thao tác hủy trực tiếp. Phần chờ khóa cài đặt dùng `FileChannel.lock()` đồng bộ, không kiểm tra cờ hủy trong lúc chờ. Đây là điểm có thể làm người dùng thấy tác vụ tải/chạy nền không dừng được.
+- Đã sửa trong commit `789696afbad43171a28e0330f90bf5d3041a6472` và `25d68c1e9d1e115f73869f94f8df5687635caaca`: chờ khóa theo vòng lặp `tryLock()` có kiểm tra hủy; tránh chặn vô hạn khi worker khác đang giữ khóa.
+- Đã sửa giao diện trong commit `7b062fba35507e00aa76fd8a6512404036c7b335`: thêm nút xác nhận dừng tất cả tác vụ có tag xử lý media, gồm tác vụ tải giọng và các tác vụ đang xếp hàng. Tệp tài nguyên đã tải xong được giữ lại.
+- Đã sửa câu trạng thái ở commit `0ce71385c20ecb8ac7375d41940fbce96567bb43`: thông báo chỉ kiểm tra và tải phần còn thiếu, không ám chỉ luôn tải lại toàn bộ.
+- Đã tăng phiên bản trong commit `6cb47ff0a6f7542bf2822b89f0eae0fccf785e72`: versionCode 17, versionName 1.1.15. CI/release chạy theo các commit sau; phải xác minh tag cuối cùng trỏ đúng commit mới nhất trước khi gửi APK.
+- Môi trường hiện tại không có Android SDK, adb hoặc emulator; chưa thể cài APK và tái hiện thao tác trên điện thoại. Không tuyên bố đã kiểm thử runtime Android hoặc video MP4 thật.
+- Việc còn phải xác nhận: CI/release của `1.1.15` phải thành công; kiểm tra log test; sau đó cần Android thật để xác nhận nút dừng hoạt động, tải tài nguyên xong không tải lại, app thoát/mở lại bình thường và pipeline xuất video.
