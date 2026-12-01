@@ -767,7 +767,8 @@ class MainActivity : AppCompatActivity() {
                         MediaJobWorker.ACTION_ONE_TAP,
                         MediaJobWorker.ACTION_EXPORT_SUBTITLES
                     )
-                    val exportedVideo = completedAction in videoExportActions &&
+                    val exportedVideo = completedAction != null &&
+                        completedAction in videoExportActions &&
                         !outputPath.isNullOrBlank() && File(outputPath).isFile
                     if (exportedVideo) {
                         getSharedPreferences("dichvideo", MODE_PRIVATE).edit()
