@@ -1,10 +1,15 @@
-const { app, BrowserWindow, dialog, ipcMain, protocol, net } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, protocol } = require('electron');
+const fs = require('node:fs');
+const fsp = require('node:fs/promises');
+const { Readable } = require('node:stream');
 const path = require('node:path');
-const { pathToFileURL } = require('node:url');
 const { randomUUID } = require('node:crypto');
+const { createChineseOcrWorker, recognizeFrame, addTracks, createOcrReport } = require('./src/processing/ocr.cjs');
+const { formatSrt } = require('./src/processing/subtitles.cjs');
 const selectedVideos = new Map();
+const activeTasks = new Map();
 
-protocol.registerSchemesAsPrivileged([{ scheme: 'dichvideo', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
+protocol.registerSchemesAsPrivileged([{ scheme: 'dichvideo', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } }]);
 
 function createWindow() {
   const win = new BrowserWindow({
@@ -20,11 +25,105 @@ ipcMain.handle('video:open', async () => {
   if (result.canceled) return [];
   return result.filePaths.map(filePath => { const token = randomUUID(); selectedVideos.set(token, filePath); return { token, name: path.basename(filePath) }; });
 });
+ipcMain.handle('task:run', async (event, { id, stage, token, durationMs }) => {
+  if (stage !== 'ocr') throw new Error('Backend Windows chưa được port cho tác vụ này.');
+  const videoPath = selectedVideos.get(token);
+  if (!videoPath) throw new Error('Video đã chọn không còn hợp lệ. Hãy nhập lại video.');
+  if (!Number.isFinite(durationMs) || durationMs <= 0) throw new Error('Không đọc được thời lượng video.');
+  const task = { cancelled: false, worker: null, webContents: event.sender };
+  activeTasks.set(id, task);
+  const progress = (percent, message) => {
+    if (!event.sender.isDestroyed()) event.sender.send('task:progress', { id, percent, message });
+  };
+  let worker;
+  let playbackState;
+  try {
+    const stepMs = Math.max(300, Math.floor(durationMs / 450));
+    const frameCount = Math.ceil(durationMs / stepMs);
+    progress(3, 'Đang nạp mô hình OCR tiếng Trung…');
+    worker = await createChineseOcrWorker(path.join(app.getPath('userData'), 'models', 'tesseract'));
+    task.worker = worker;
+    playbackState = await event.sender.executeJavaScript('window.__dichvideoBeginScan()');
+    const detections = [];
+    const tracks = [];
+    for (let index = 0; index < frameCount; index++) {
+      if (task.cancelled) return { cancelled: true };
+      const timeMs = Math.min(durationMs - 1, index * stepMs);
+      const image = await event.sender.executeJavaScript(`window.__dichvideoCaptureFrame(${timeMs})`);
+      const lines = await recognizeFrame(worker, image);
+      for (const line of lines) detections.push({ timeMs, ...line });
+      addTracks(tracks, lines, timeMs, stepMs);
+      progress(8 + Math.floor(((index + 1) / frameCount) * 87), `Đang nhận diện chữ Trung ${index + 1}/${frameCount}…`);
+    }
+    const report = createOcrReport({
+      durationMs, stepMs, sampledFrames: frameCount, detections, tracks, videoName: path.basename(videoPath),
+    });
+    const reportDirectory = path.join(app.getPath('userData'), 'reports');
+    await fsp.mkdir(reportDirectory, { recursive: true });
+    const reportPath = path.join(reportDirectory, `ocr_${Date.now()}.json`);
+    await fsp.writeFile(reportPath, JSON.stringify(report, null, 2), 'utf8');
+    progress(100, 'Đã quét xong chữ Trung trên video.');
+    return { report, reportPath };
+  } catch (error) {
+    if (task.cancelled) return { cancelled: true };
+    throw error;
+  } finally {
+    if (playbackState && !event.sender.isDestroyed()) {
+      await event.sender.executeJavaScript(`window.__dichvideoEndScan(${JSON.stringify(playbackState)})`).catch(() => {});
+    }
+    task.worker = null;
+    if (worker) await worker.terminate().catch(() => {});
+    activeTasks.delete(id);
+  }
+});
+ipcMain.handle('task:cancel', async (_event, id) => {
+  const task = activeTasks.get(id);
+  if (!task) return false;
+  task.cancelled = true;
+  if (task.worker) await task.worker.terminate().catch(() => {});
+  return true;
+});
+ipcMain.handle('subtitle:save', async (_event, { cues, suggestedName }) => {
+  const output = formatSrt(cues);
+  const result = await dialog.showSaveDialog({
+    defaultPath: suggestedName || 'DICHVIDEO.srt',
+    filters: [{ name: 'SubRip Subtitle', extensions: ['srt'] }],
+  });
+  if (result.canceled || !result.filePath) return { canceled: true };
+  await fs.writeFile(result.filePath, output, 'utf8');
+  return { filePath: result.filePath };
+});
 app.whenReady().then(() => {
-  protocol.handle('dichvideo', request => {
+  protocol.handle('dichvideo', async request => {
     const token = new URL(request.url).pathname.slice(1);
     const filePath = selectedVideos.get(token);
-    return filePath ? net.fetch(pathToFileURL(filePath).toString()) : new Response('Not found', { status: 404 });
+    if (!filePath || request.method !== 'GET') return new Response('Not found', { status: 404 });
+    const stat = await fsp.stat(filePath);
+    const range = request.headers.get('range');
+    let status = 200;
+    let start = 0;
+    let end = stat.size - 1;
+    if (range) {
+      const match = /^bytes=(\d*)-(\d*)$/u.exec(range);
+      if (!match) return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${stat.size}` } });
+      if (match[1]) start = Number(match[1]);
+      if (match[2]) end = Math.min(end, Number(match[2]));
+      if (!match[1] && match[2]) start = Math.max(0, stat.size - Number(match[2]));
+      if (start >= stat.size || end < start) return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${stat.size}` } });
+      status = 206;
+    }
+    const mime = ({ '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/webm', '.mkv': 'video/x-matroska', '.avi': 'video/x-msvideo' })[path.extname(filePath).toLowerCase()] || 'application/octet-stream';
+    const headers = new Headers({
+      'Accept-Ranges': 'bytes',
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Expose-Headers': 'Accept-Ranges, Content-Range, Content-Length',
+      'Content-Length': String(end - start + 1),
+      'Content-Type': mime,
+      'Cross-Origin-Resource-Policy': 'cross-origin',
+    });
+    if (status === 206) headers.set('Content-Range', `bytes ${start}-${end}/${stat.size}`);
+    const stream = fs.createReadStream(filePath, { start, end });
+    return new Response(Readable.toWeb(stream), { status, headers });
   });
   createWindow(); app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });

@@ -7,6 +7,7 @@
   "main": "main.cjs",
   "scripts": {
     "start": "electron .",
+    "test": "node --test tests/ocr.test.cjs tests/subtitles.test.cjs",
     "dist:win": "electron-builder --win nsis --x64",
     "dist:dir": "electron-builder --dir"
   },
@@ -17,9 +18,35 @@
   "build": {
     "appId": "com.longkaka.dichvideo.desktop",
     "productName": "DICHVIDEO",
-    "directories": { "output": "out" },
-    "files": ["main.cjs", "preload.cjs", "src/**/*", "package.json"],
-    "win": { "target": ["nsis"], "artifactName": "DICHVIDEO-Setup-${version}.${ext}" },
-    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "createDesktopShortcut": true }
+    "directories": {
+      "output": "out"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "src/**/*",
+      "package.json",
+      "THIRD_PARTY_NOTICES.md"
+    ],
+    "asarUnpack": [
+      "node_modules/tesseract.js/**",
+      "node_modules/tesseract.js-core/**",
+      "node_modules/@tesseract.js-data/chi_sim/**"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "artifactName": "DICHVIDEO-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true
+    }
+  },
+  "dependencies": {
+    "@tesseract.js-data/chi_sim": "1.0.0",
+    "tesseract.js": "7.0.0"
   }
 }

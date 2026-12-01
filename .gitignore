@@ -3,3 +3,5 @@ desktop/node_modules/
 desktop/dist/
 desktop/out/
 desktop/package-lock.json
+desktop/chi_sim.traineddata
+nsis-build.log

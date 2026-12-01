@@ -2,7 +2,7 @@
 
 ## Windows desktop (đang triển khai)
 
-Bản desktop Windows 10/11 nằm trong thư mục [`desktop`](desktop/), dùng Electron để cung cấp giao diện tiếng Việt, nhập và xem trước video. OCR, dịch, LaMa, SenseVoice, VieNeu, phối âm và xuất MP4 hiện vẫn chỉ có trong mã Android hoặc chưa hoàn thiện; chưa có backend Windows cho các chức năng này. Xem [trạng thái port và cách build](docs/WINDOWS_DESKTOP.md). Workflow Windows tạo installer `.exe` dưới dạng artifact; chưa có kết quả build Windows xác nhận.
+Bản desktop Windows 10/11 nằm trong thư mục [`desktop`](desktop/), dùng Electron với giao diện tiếng Việt. Hiện đã nhập/xem trước video, quét OCR tiếng Trung giản thể cục bộ, rà soát bản dịch thủ công, theo dõi/hủy tác vụ và xuất phụ đề SRT. Dịch tự động, LaMa, nhận dạng lời nói, VieNeu TTS, phối âm và xuất MP4 chưa hoàn thiện trên Windows. Xem [trạng thái port, kiểm thử và cách build](docs/WINDOWS_DESKTOP.md). Bộ cài `.exe` đã được build và chạy thử trên Windows 10; chưa phát hành bản cài.
 
 Ứng dụng Android chuyên chuyển thể video phim Trung Quốc sang tiếng Việt. Dự án ưu tiên xử lý miễn phí/mã nguồn mở, chạy nền và giữ nguyên video nguồn.
 
