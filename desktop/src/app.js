@@ -42,6 +42,7 @@ async function openVideos() {
   seek.disabled = false;
   document.getElementById('playButton').disabled = false;
   report = null;
+  document.getElementById('exportButton').disabled = true;
 }
 
 function statusLabel(job) {
@@ -125,7 +126,55 @@ function showReport(value) {
   document.getElementById('reportEmpty').hidden = tracks.length > 0;
   rows.innerHTML = tracks.map((track, index) => `<tr><td>${formatTimestamp(track.firstSeenMs)}–${formatTimestamp(track.endMs)}</td><td class="source-text">${escapeHtml(track.text)}</td><td><input class="translation-input" data-translation="${index}" value="${escapeAttribute(track.translatedText || '')}" placeholder="Nhập bản dịch tiếng Việt"></td><td>${track.confidence}%</td></tr>`).join('');
   document.getElementById('saveSrt').disabled = tracks.length === 0;
+  document.getElementById('exportButton').disabled = tracks.length === 0;
   document.getElementById('reportDialog').showModal();
+}
+
+function collectTranslatedCues() {
+  return (report?.tracks || []).map((track, index) => ({
+    startMs: track.firstSeenMs,
+    endMs: track.endMs,
+    text: document.querySelector(`[data-translation="${index}"]`)?.value || '',
+  }));
+}
+
+async function addMp4ExportJob() {
+  if (!activeVideo || !report?.tracks?.length) {
+    toast('Hãy quét OCR và nhập bản dịch trước khi xuất video.');
+    return;
+  }
+  const cues = collectTranslatedCues();
+  if (cues.every(cue => !cue.text.trim())) {
+    toast('Hãy nhập ít nhất một câu dịch tiếng Việt trước khi xuất video.');
+    document.getElementById('reportDialog').showModal();
+    return;
+  }
+  const job = { id: crypto.randomUUID(), name: 'Xuất MP4 phụ đề Việt', status: 'running', progress: 0, message: 'Đang chuẩn bị' };
+  jobs.push(job);
+  renderJobs();
+  try {
+    const result = await window.dichvideo.runTask({
+      id: job.id,
+      stage: 'mp4Export',
+      token: activeVideo.token,
+      durationMs: Math.round(video.duration * 1000),
+      cues,
+    });
+    if (result.cancelled) {
+      job.status = 'cancelled';
+      job.message = 'Đã hủy';
+    } else {
+      job.status = 'completed';
+      job.progress = 100;
+      job.message = 'Đã xuất MP4';
+      toast(`Đã lưu video phụ đề: ${result.filePath}`);
+    }
+  } catch (error) {
+    job.status = 'failed';
+    job.message = error?.message || 'Xuất video gặp lỗi';
+    toast(job.message);
+  }
+  renderJobs();
 }
 
 function escapeHtml(value) {
@@ -162,16 +211,12 @@ document.querySelectorAll('.tool.unavailable').forEach(button => button.addEvent
   renderJobs();
   toast(`${name}: backend Windows chưa được port.`);
 }));
-document.getElementById('detailsButton').addEventListener('click', () => toast('Đã có OCR tiếng Trung, biên tập bản dịch thủ công và xuất SRT. Dịch tự động, LaMa, ASR, VieNeu TTS, phối âm và MP4 đang chờ backend Windows.'));
-document.getElementById('exportButton').addEventListener('click', () => toast('Xuất MP4 chưa có backend Windows.'));
+document.getElementById('detailsButton').addEventListener('click', () => toast('Đã có OCR, biên tập bản dịch thủ công, xuất SRT và MP4 giữ tiếng gốc. Dịch tự động, LaMa, ASR, VieNeu TTS và lồng tiếng đang chờ backend Windows.'));
+document.getElementById('exportButton').addEventListener('click', addMp4ExportJob);
 document.getElementById('closeReport').addEventListener('click', () => document.getElementById('reportDialog').close());
 document.getElementById('saveSrt').addEventListener('click', async () => {
   if (!report) return;
-  const cues = (report.tracks || []).map((track, index) => ({
-    startMs: track.firstSeenMs,
-    endMs: track.endMs,
-    text: document.querySelector(`[data-translation="${index}"]`)?.value || '',
-  }));
+  const cues = collectTranslatedCues();
   if (cues.every(cue => !cue.text.trim())) {
     toast('Hãy nhập ít nhất một câu dịch tiếng Việt trước khi xuất SRT.');
     return;

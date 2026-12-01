@@ -35,11 +35,17 @@ test('Electron runtime imports a video, captures frames and completes OCR end to
   const fixture = path.join(__dirname, 'fixtures', 'chinese-caption.mp4');
   const resultFile = path.join(os.tmpdir(), `dichvideo-smoke-${randomUUID()}.json`);
   const userDataPath = `${resultFile}.data`;
+  const exportedVideoPath = path.join(userDataPath, 'translated-output.mp4');
   let stdout = '';
   let stderr = '';
   const child = spawn(electronPath, [appDirectory, `--smoke-video=${fixture}`], {
     cwd: appDirectory,
-    env: { ...process.env, DICHVIDEO_SMOKE_RESULT_FILE: resultFile, DICHVIDEO_SMOKE_USER_DATA: userDataPath },
+    env: {
+      ...process.env,
+      DICHVIDEO_SMOKE_RESULT_FILE: resultFile,
+      DICHVIDEO_SMOKE_USER_DATA: userDataPath,
+      DICHVIDEO_SMOKE_EXPORT_FILE: exportedVideoPath,
+    },
     windowsHide: true,
   });
   child.stdout.on('data', chunk => { stdout += chunk.toString(); });
@@ -54,6 +60,18 @@ test('Electron runtime imports a video, captures frames and completes OCR end to
     assert.equal(exitCode, 0, `${JSON.stringify(result)}\n${stdout}\n${stderr}`);
     assert.equal(result.result, 'passed');
     assert.ok(result.recognizedTracks.some(text => text.replace(/\s/gu, '').includes('你好世界')));
+    assert.ok(result.exportedBytes >= 1024);
+    assert.ok(Math.abs(result.exportedDurationMs - 2000) <= 50, `Thời lượng đầu ra lệch quá 50 ms: ${result.exportedDurationMs}`);
+    assert.equal((await fs.stat(exportedVideoPath)).size, result.exportedBytes);
+    const audioProbe = spawn(require('ffmpeg-static'), [
+      '-hide_banner', '-loglevel', 'error', '-i', exportedVideoPath,
+      '-map', '0:a:0', '-t', '0.1', '-f', 'null', '-',
+    ], { windowsHide: true });
+    const audioProbeCode = await new Promise((resolve, reject) => {
+      audioProbe.once('error', reject);
+      audioProbe.once('close', resolve);
+    });
+    assert.equal(audioProbeCode, 0, 'Nguồn âm thanh không được giữ trong MP4 đầu ra.');
   } finally {
     await fs.rm(resultFile, { force: true });
     await fs.rm(userDataPath, { recursive: true, force: true });

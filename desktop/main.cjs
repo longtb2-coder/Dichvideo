@@ -4,8 +4,10 @@ const fsp = require('node:fs/promises');
 const { Readable } = require('node:stream');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
+const ffmpegPath = require('ffmpeg-static');
 const { createChineseOcrWorker, recognizeFrame, addTracks, createOcrReport } = require('./src/processing/ocr.cjs');
 const { formatSrt } = require('./src/processing/subtitles.cjs');
+const { exportSubtitleBurnIn } = require('./src/processing/video-export.cjs');
 const selectedVideos = new Map();
 const activeTasks = new Map();
 const smokeVideoPath = process.argv.find(argument => argument.startsWith('--smoke-video='))?.slice('--smoke-video='.length);
@@ -26,6 +28,14 @@ function createWindow() {
     show: !smokeVideoPath,
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true }
   });
+  win.on('closed', () => {
+    for (const task of activeTasks.values()) {
+      if (task.webContents !== win.webContents) continue;
+      task.cancelled = true;
+      if (task.worker) task.worker.terminate().catch(() => {});
+      if (task.child && !task.child.killed) task.child.kill();
+    }
+  });
   win.loadFile(path.join(__dirname, 'src', 'index.html'));
   return win;
 }
@@ -35,11 +45,35 @@ ipcMain.handle('video:open', async () => {
   if (result.canceled) return [];
   return result.filePaths.map(filePath => { const token = randomUUID(); selectedVideos.set(token, filePath); return { token, name: path.basename(filePath) }; });
 });
-ipcMain.handle('task:run', async (event, { id, stage, token, durationMs }) => {
-  if (stage !== 'ocr') throw new Error('Backend Windows chưa được port cho tác vụ này.');
+ipcMain.handle('task:run', async (event, { id, stage, token, durationMs, cues }) => {
   const videoPath = selectedVideos.get(token);
   if (!videoPath) throw new Error('Video đã chọn không còn hợp lệ. Hãy nhập lại video.');
   if (!Number.isFinite(durationMs) || durationMs <= 0) throw new Error('Không đọc được thời lượng video.');
+  if (stage === 'mp4Export') {
+    const smokeOutput = process.env.DICHVIDEO_SMOKE_EXPORT_FILE;
+    const destination = smokeOutput
+      ? { canceled: false, filePath: path.resolve(smokeOutput) }
+      : await dialog.showSaveDialog({
+        defaultPath: `${path.basename(videoPath, path.extname(videoPath))}_vi.mp4`,
+        filters: [{ name: 'Video MP4', extensions: ['mp4'] }],
+      });
+    if (destination.canceled || !destination.filePath) return { cancelled: true };
+    const task = { cancelled: false, child: null, webContents: event.sender };
+    activeTasks.set(id, task);
+    const progress = (percent, message) => {
+      if (!event.sender.isDestroyed()) event.sender.send('task:progress', { id, percent, message });
+    };
+    try {
+      progress(1, 'Đang chuẩn bị video và phụ đề…');
+      return await exportSubtitleBurnIn({
+        ffmpegPath, inputPath: videoPath, outputPath: destination.filePath, durationMs,
+        cues: cues ?? [], task, onProgress: progress,
+      });
+    } finally {
+      activeTasks.delete(id);
+    }
+  }
+  if (stage !== 'ocr') throw new Error('Backend Windows chưa được port cho tác vụ này.');
   const task = { cancelled: false, worker: null, webContents: event.sender };
   activeTasks.set(id, task);
   const progress = (percent, message) => {
@@ -91,6 +125,7 @@ ipcMain.handle('task:cancel', async (_event, id) => {
   if (!task) return false;
   task.cancelled = true;
   if (task.worker) await task.worker.terminate().catch(() => {});
+  if (task.child && !task.child.killed) task.child.kill();
   return true;
 });
 ipcMain.handle('subtitle:save', async (_event, { cues, suggestedName }) => {
@@ -161,12 +196,33 @@ async function runPackagedSmokeTest(win, filePath) {
     })()`);
     const scan = await win.webContents.executeJavaScript(`window.dichvideo.runTask(${JSON.stringify({ id: 'packaged-smoke-ocr', stage: 'ocr', token, durationMs: video.durationMs })})`);
     if (scan.cancelled || !scan.report?.tracks?.length) throw new Error('OCR không trả về track nào từ video fixture.');
+    scan.report.tracks[0].translatedText = 'Xin chào thế giới';
+    const exportResult = await win.webContents.executeJavaScript(`window.dichvideo.runTask(${JSON.stringify({
+      id: 'packaged-smoke-export', stage: 'mp4Export', token, durationMs: video.durationMs,
+      cues: [{ startMs: scan.report.tracks[0].firstSeenMs, endMs: scan.report.tracks[0].endMs, text: scan.report.tracks[0].translatedText }],
+    })})`);
+    if (exportResult.cancelled || !exportResult.filePath || exportResult.bytes < 1024) throw new Error('Xuất MP4 kiểm thử không hoàn tất.');
+    const exportToken = randomUUID();
+    selectedVideos.set(exportToken, exportResult.filePath);
+    const exportedVideo = await win.webContents.executeJavaScript(`(() => {
+      const element = document.getElementById('video');
+      element.crossOrigin = 'anonymous';
+      element.src = 'dichvideo://video/${exportToken}';
+      return new Promise((resolve, reject) => {
+        element.addEventListener('loadedmetadata', () => resolve({ durationMs: Math.round(element.duration * 1000) }), { once: true });
+        element.addEventListener('error', () => reject(new Error('MP4 đầu ra không đọc được.')), { once: true });
+      });
+    })()`);
+    if (exportedVideo.durationMs <= 0) throw new Error('MP4 đầu ra có thời lượng không hợp lệ.');
     const report = {
       result: 'passed',
       appVersion: app.getVersion(),
       videoName: path.basename(resolvedPath),
       durationMs: video.durationMs,
       recognizedTracks: scan.report.tracks.map(track => track.text),
+      exportedVideo: path.basename(exportResult.filePath),
+      exportedBytes: exportResult.bytes,
+      exportedDurationMs: exportedVideo.durationMs,
     };
     await fsp.writeFile(resultFile, JSON.stringify(report, null, 2), 'utf8');
     app.exit(0);

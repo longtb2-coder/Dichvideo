@@ -1,3 +1,4 @@
 allowBuilds:
   electron-winstaller: true
+  ffmpeg-static: true
   tesseract.js: true
