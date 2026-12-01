@@ -174,6 +174,52 @@ async function addSpeechRecognitionJob() {
   renderJobs();
 }
 
+async function addTextRemovalPreviewJob() {
+  if (!activeVideo || !report?.detections?.length) {
+    toast('Hãy nhập video và quét OCR trước khi thử phục hồi chữ.');
+    return;
+  }
+  const currentTimeMs = Math.round(video.currentTime * 1000);
+  const nearest = report.detections.reduce((best, item) =>
+    Math.abs(item.timeMs - currentTimeMs) < Math.abs(best.timeMs - currentTimeMs) ? item : best
+  );
+  const sampleDetections = report.detections.filter(item => item.timeMs === nearest.timeMs);
+  const boxes = sampleDetections.map(({ left, top, right, bottom }) => ({ left, top, right, bottom }));
+  const job = { id: crypto.randomUUID(), name: 'Xem trước phục hồi LaMa', status: 'running', progress: 0, message: 'Đang chuẩn bị khung hình' };
+  jobs.push(job);
+  renderJobs();
+  const playbackState = await window.__dichvideoBeginScan();
+  try {
+    const imageDataUrl = await window.__dichvideoCaptureFrame(nearest.timeMs);
+    const result = await window.dichvideo.runTask({
+      id: job.id,
+      stage: 'textRemovalPreview',
+      imageDataUrl,
+      boxes,
+    });
+    if (result.cancelled) {
+      job.status = 'cancelled';
+      job.message = 'Đã hủy';
+    } else {
+      job.status = 'completed';
+      job.progress = 100;
+      job.message = 'Đã phục hồi thử khung hình';
+      document.getElementById('removalOriginal').src = imageDataUrl;
+      document.getElementById('removalRepaired').src = `data:image/png;base64,${result.previewPngBase64}`;
+      document.getElementById('removalMetrics').textContent = `${result.width}×${result.height} · mặt nạ ${((result.maskCoverage || 0) * 100).toFixed(2)}% · ${result.changedPixels.toLocaleString('vi-VN')} pixel được phục hồi`;
+      document.getElementById('removalPreviewDialog').showModal();
+      toast('Đã tạo xem trước LaMa cho một khung hình.');
+    }
+  } catch (error) {
+    job.status = 'failed';
+    job.message = error?.message || 'Phục hồi thử gặp lỗi';
+    toast(job.message);
+  } finally {
+    await window.__dichvideoEndScan(playbackState).catch(() => {});
+    renderJobs();
+  }
+}
+
 async function addTranslationJob() {
   if (!report?.tracks?.length) return;
   const inputs = [...document.querySelectorAll('[data-translation]')];
@@ -295,11 +341,13 @@ document.querySelectorAll('.tool.unavailable').forEach(button => button.addEvent
   renderJobs();
   toast(`${name}: backend Windows chưa được port.`);
 }));
-document.getElementById('detailsButton').addEventListener('click', () => toast('Đã có OCR, nhận dạng lời thoại cục bộ, dịch Trung→Việt, biên tập, xuất SRT và MP4 giữ tiếng gốc. LaMa và VieNeu TTS đang chờ backend Windows.'));
+document.getElementById('detailsButton').addEventListener('click', () => toast('Đã có OCR, nhận dạng lời thoại, dịch Trung→Việt, xem trước LaMa và xuất SRT/MP4 phụ đề. Xóa chữ toàn video, VieNeu TTS và phối giọng chưa có.'));
 document.getElementById('exportButton').addEventListener('click', addMp4ExportJob);
 document.getElementById('translateAll').addEventListener('click', addTranslationJob);
 document.querySelector('[data-tool="voice"]').addEventListener('click', addSpeechRecognitionJob);
+document.querySelector('[data-tool="remove"]').addEventListener('click', addTextRemovalPreviewJob);
 document.getElementById('closeReport').addEventListener('click', () => document.getElementById('reportDialog').close());
+document.getElementById('closeRemovalPreview').addEventListener('click', () => document.getElementById('removalPreviewDialog').close());
 document.getElementById('saveSrt').addEventListener('click', async () => {
   if (!report) return;
   const cues = collectTranslatedCues();

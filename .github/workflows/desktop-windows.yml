@@ -43,6 +43,7 @@ jobs:
           $env:DICHVIDEO_SMOKE_RESULT_FILE = Join-Path $env:RUNNER_TEMP 'dichvideo-smoke-result.json'
           $env:DICHVIDEO_SMOKE_EXPORT_FILE = Join-Path $env:RUNNER_TEMP 'dichvideo-smoke-output.mp4'
           $env:DICHVIDEO_SMOKE_TRANSLATION = '1'
+          $env:DICHVIDEO_SMOKE_LAMA = '1'
           $env:DICHVIDEO_SMOKE_ASR_WAV = Join-Path $env:RUNNER_TEMP 'sensevoice-zh.wav'
           $asrRevision = '2365baeacb507f821a0c8120fcee3d484dba7a07'
           Invoke-WebRequest -Uri "https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/$asrRevision/test_wavs/zh.wav" -OutFile $env:DICHVIDEO_SMOKE_ASR_WAV
@@ -53,7 +54,7 @@ jobs:
           $smoke = Start-Process -FilePath $smokeApp -ArgumentList ('"--smoke-video={0}"' -f $fixture) -Wait -PassThru -WindowStyle Hidden
           if ($smoke.ExitCode -ne 0) { throw "Packaged Windows smoke test failed with exit code $($smoke.ExitCode)." }
           $result = Get-Content $env:DICHVIDEO_SMOKE_RESULT_FILE -Raw | ConvertFrom-Json
-          if ($result.result -ne 'passed' -or !$result.translatedTracks.Count -or !$result.recognizedSpeechTracks.Count) { throw "Incomplete smoke result: $($result | ConvertTo-Json -Compress)" }
+          if ($result.result -ne 'passed' -or !$result.translatedTracks.Count -or !$result.recognizedSpeechTracks.Count -or !$result.textRemovalPreview.changedPixels) { throw "Incomplete smoke result: $($result | ConvertTo-Json -Compress)" }
           $ffmpeg = (Resolve-Path '.\out\win-unpacked\resources\app.asar.unpacked\node_modules\ffmpeg-static\ffmpeg.exe').Path
           & $ffmpeg -hide_banner -loglevel error -i $env:DICHVIDEO_SMOKE_EXPORT_FILE -map 0:a:0 -t 0.1 -f null -
           if ($LASTEXITCODE -ne 0) { throw 'Packaged MP4 is missing a decodable source audio track.' }

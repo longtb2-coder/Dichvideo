@@ -2,7 +2,7 @@
 
 ## Windows desktop (đang triển khai)
 
-Bản desktop Windows 10/11 nằm trong thư mục [`desktop`](desktop/), dùng Electron với giao diện tiếng Việt. Hiện đã nhập/xem trước video, quét OCR tiếng Trung giản thể cục bộ, nhận dạng lời thoại Trung bằng SenseVoice (tải mô hình khoảng 240 MB ở lần đầu), dịch tự động Trung→Việt cục bộ (tải mô hình khoảng 82 MB ở lần đầu), sửa kết quả, xuất SRT và MP4 có phụ đề tiếng Việt, giữ âm thanh gốc. LaMa, VieNeu TTS và phối giọng Việt chưa hoàn thiện trên Windows. Xem [trạng thái port, kiểm thử, ghi chú giấy phép và cách build](docs/WINDOWS_DESKTOP.md). Installer `.exe` là bản thử nghiệm, chưa phát hành chính thức.
+Bản desktop Windows 10/11 nằm trong thư mục [`desktop`](desktop/), dùng Electron với giao diện tiếng Việt. Hiện đã nhập/xem trước video, quét OCR tiếng Trung giản thể cục bộ, nhận dạng lời thoại Trung bằng SenseVoice (tải mô hình khoảng 240 MB ở lần đầu), xem trước LaMa trên một khung hình (tải mô hình khoảng 103 MB ở lần đầu), dịch tự động Trung→Việt cục bộ (tải mô hình khoảng 82 MB ở lần đầu), sửa kết quả, xuất SRT và MP4 có phụ đề tiếng Việt, giữ âm thanh gốc. LaMa chưa xử lý/xuất toàn video; VieNeu TTS và phối giọng Việt chưa hoàn thiện trên Windows. Xem [trạng thái port, kiểm thử, ghi chú giấy phép và cách build](docs/WINDOWS_DESKTOP.md). Installer `.exe` là bản thử nghiệm, chưa phát hành chính thức.
 
 Ứng dụng Android chuyên chuyển thể video phim Trung Quốc sang tiếng Việt. Dự án ưu tiên xử lý miễn phí/mã nguồn mở, chạy nền và giữ nguyên video nguồn.
 

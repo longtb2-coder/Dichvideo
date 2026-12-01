@@ -14,6 +14,7 @@ const { formatSrt } = require('./src/processing/subtitles.cjs');
 const { exportSubtitleBurnIn } = require('./src/processing/video-export.cjs');
 const { ensureTranslationModel } = require('./src/processing/translation.cjs');
 const { ensureSpeechModel, segmentSpeechTokens } = require('./src/processing/speech-recognition.cjs');
+const { ensureTextRemovalModel } = require('./src/processing/text-removal.cjs');
 const selectedVideos = new Map();
 const activeTasks = new Map();
 const smokeVideoPath = process.argv.find(argument => argument.startsWith('--smoke-video='))?.slice('--smoke-video='.length);
@@ -52,9 +53,10 @@ ipcMain.handle('video:open', async () => {
   if (result.canceled) return [];
   return result.filePaths.map(filePath => { const token = randomUUID(); selectedVideos.set(token, filePath); return { token, name: path.basename(filePath) }; });
 });
-ipcMain.handle('task:run', async (event, { id, stage, token, durationMs, cues, texts }) => {
+ipcMain.handle('task:run', async (event, { id, stage, token, durationMs, cues, texts, imageDataUrl, boxes }) => {
   if (stage === 'translation') return runTranslationTask(event, { id, texts });
   if (stage === 'speechRecognition') return runSpeechRecognitionTask(event, { id, token, durationMs });
+  if (stage === 'textRemovalPreview') return runTextRemovalPreviewTask(event, { id, imageDataUrl, boxes });
   const videoPath = selectedVideos.get(token);
   if (!videoPath) throw new Error('Video đã chọn không còn hợp lệ. Hãy nhập lại video.');
   if (!Number.isFinite(durationMs) || durationMs <= 0) throw new Error('Không đọc được thời lượng video.');
@@ -215,6 +217,74 @@ async function runSpeechRecognitionTask(event, { id, token, durationMs }) {
     task.child = null;
     activeTasks.delete(id);
     if (audioDirectory) await fsp.rm(audioDirectory, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+async function runTextRemovalPreviewTask(event, { id, imageDataUrl, boxes }) {
+  if (typeof imageDataUrl !== 'string' || !imageDataUrl.startsWith('data:image/png;base64,') || imageDataUrl.length > 16 * 1024 * 1024) {
+    throw new TypeError('Khung hình xem trước không hợp lệ hoặc quá lớn.');
+  }
+  if (!Array.isArray(boxes) || boxes.length === 0 || boxes.length > 100 || boxes.some(box =>
+    !box || !['left', 'top', 'right', 'bottom'].every(key => Number.isFinite(box[key])))) {
+    throw new TypeError('Vùng OCR cần phục hồi không hợp lệ.');
+  }
+  const task = { cancelled: false, child: null, downloadController: null, webContents: event.sender };
+  activeTasks.set(id, task);
+  const progress = (percent, message) => {
+    if (!event.sender.isDestroyed()) event.sender.send('task:progress', { id, percent, message });
+  };
+  try {
+    progress(1, 'Đang kiểm tra mô hình LaMa…');
+    const modelDir = path.join(app.getPath('userData'), 'models', 'lama');
+    await ensureTextRemovalModel(modelDir, task, progress);
+    if (task.cancelled) return { cancelled: true };
+    const packagedWorker = path.join(process.resourcesPath, 'translator', 'dichvideo-translate-worker.exe');
+    const developerWorker = path.join(__dirname, 'worker-dist', 'dichvideo-translate-worker.exe');
+    const bundledWorker = app.isPackaged ? packagedWorker : (fs.existsSync(developerWorker) ? developerWorker : null);
+    const python = process.env.DICHVIDEO_PYTHON || 'python';
+    const workerScript = path.join(__dirname, 'python', 'translate_worker.py');
+    const child = spawn(bundledWorker || python, bundledWorker ? [] : [workerScript], {
+      windowsHide: true,
+      env: { ...process.env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' },
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+    task.child = child;
+    progress(30, 'Đang tạo mặt nạ nét chữ và phục hồi khung hình…');
+    child.stdin.on('error', () => {});
+    child.stdin.end(JSON.stringify({ stage: 'textRemovalPreview', modelDir, imageDataUrl, boxes }) + '\n');
+    let stderr = '';
+    child.stderr.setEncoding('utf8').on('data', chunk => { stderr = `${stderr}${chunk}`.slice(-8000); });
+    let finalResult;
+    let workerError;
+    const lines = readline.createInterface({ input: child.stdout });
+    lines.on('line', line => {
+      try {
+        const message = JSON.parse(line);
+        if (message.type === 'progress') progress(30 + Math.floor(message.percent * 0.65), message.message || 'Đang phục hồi khung hình…');
+        else if (message.type === 'result') finalResult = message;
+        else if (message.type === 'error') workerError = new Error(message.message);
+      } catch {
+        workerError = new Error('Bộ phục hồi LaMa trả dữ liệu không hợp lệ.');
+      }
+    });
+    const exitCode = await new Promise((resolve, reject) => {
+      child.once('error', reject);
+      child.once('close', resolve);
+    });
+    task.child = null;
+    if (task.cancelled) return { cancelled: true };
+    if (exitCode !== 0 || workerError) throw workerError || new Error(`Không chạy được bộ phục hồi LaMa. ${stderr.trim()}`);
+    if (typeof finalResult?.previewPngBase64 !== 'string' || finalResult.changedPixels < 1 || finalResult.maskedPixels < 1) {
+      throw new Error('LaMa không trả về ảnh xem trước đã phục hồi hợp lệ.');
+    }
+    progress(100, 'Đã phục hồi thử khung hình; chỉ các nét trong mặt nạ được thay đổi.');
+    return finalResult;
+  } catch (error) {
+    if (task.cancelled || error.message === 'TEXT_REMOVAL_CANCELLED') return { cancelled: true };
+    throw error;
+  } finally {
+    task.child = null;
+    activeTasks.delete(id);
   }
 }
 
@@ -437,6 +507,23 @@ async function runPackagedSmokeTest(win, filePath) {
       })})`);
       if (smokeSpeech.cancelled || !smokeSpeech.report?.tracks?.length) throw new Error('ASR không trả về câu thoại nào từ audio fixture.');
     }
+    let smokeTextRemoval;
+    if (process.env.DICHVIDEO_SMOKE_LAMA === '1') {
+      const firstDetection = scan.report.detections[0];
+      if (!firstDetection) throw new Error('OCR không có vùng chữ cho kiểm thử LaMa.');
+      const sampleBoxes = scan.report.detections.filter(item => item.timeMs === firstDetection.timeMs)
+        .map(({ left, top, right, bottom }) => ({ left, top, right, bottom }));
+      const playbackState = await win.webContents.executeJavaScript('window.__dichvideoBeginScan()');
+      try {
+        const imageDataUrl = await win.webContents.executeJavaScript(`window.__dichvideoCaptureFrame(${firstDetection.timeMs})`);
+        smokeTextRemoval = await win.webContents.executeJavaScript(`window.dichvideo.runTask(${JSON.stringify({
+          id: 'packaged-smoke-lama', stage: 'textRemovalPreview', imageDataUrl, boxes: sampleBoxes,
+        })})`);
+      } finally {
+        await win.webContents.executeJavaScript(`window.__dichvideoEndScan(${JSON.stringify(playbackState)})`).catch(() => {});
+      }
+      if (smokeTextRemoval.cancelled || smokeTextRemoval.changedPixels < 1) throw new Error('LaMa không phục hồi được vùng chữ trong fixture.');
+    }
     const exportResult = await win.webContents.executeJavaScript(`window.dichvideo.runTask(${JSON.stringify({
       id: 'packaged-smoke-export', stage: 'mp4Export', token, durationMs: video.durationMs,
       cues: [{ startMs: scan.report.tracks[0].firstSeenMs, endMs: scan.report.tracks[0].endMs, text: scan.report.tracks[0].translatedText }],
@@ -461,6 +548,11 @@ async function runPackagedSmokeTest(win, filePath) {
       durationMs: video.durationMs,
       recognizedTracks: scan.report.tracks.map(track => track.text),
       ...(smokeSpeech ? { recognizedSpeechTracks: smokeSpeech.report.tracks.map(track => track.text) } : {}),
+      ...(smokeTextRemoval ? { textRemovalPreview: {
+        width: smokeTextRemoval.width, height: smokeTextRemoval.height,
+        maskedPixels: smokeTextRemoval.maskedPixels, changedPixels: smokeTextRemoval.changedPixels,
+        maskCoverage: smokeTextRemoval.maskCoverage,
+      } } : {}),
       ...(smokeTranslation ? { translatedTracks: smokeTranslation.translations } : {}),
       exportedVideo: path.basename(exportResult.filePath),
       exportedBytes: exportResult.bytes,

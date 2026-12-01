@@ -12,13 +12,13 @@
       <div class="tool-list">
         <button class="tool active" data-tool="preview"><span class="tool-icon">▣</span><span><b>Video nguồn</b><small>Nhập và xem trước</small></span><i>›</i></button>
         <button class="tool" data-tool="ocr"><span class="tool-icon">文</span><span><b>OCR & dịch chữ</b><small>Quét chữ Trung · dịch tự động</small></span><i>›</i></button>
-        <button class="tool unavailable" data-tool="remove"><span class="tool-icon">✧</span><span><b>Xóa chữ · LaMa</b><small>Backend Windows chưa có</small></span><i>·</i></button>
+        <button class="tool" data-tool="remove"><span class="tool-icon">✧</span><span><b>Thử xóa chữ · LaMa</b><small>Xem trước một khung hình · cục bộ</small></span><i>›</i></button>
         <button class="tool" data-tool="voice"><span class="tool-icon">♫</span><span><b>Nhận dạng lời thoại</b><small>SenseVoice · tạo câu có mốc thời gian</small></span><i>›</i></button>
         <button class="tool unavailable" data-tool="tts"><span class="tool-icon">♬</span><span><b>Lồng tiếng VieNeu</b><small>Backend Windows chưa có</small></span><i>·</i></button>
         <button class="tool unavailable" data-tool="subtitles"><span class="tool-icon">▤</span><span><b>Phụ đề</b><small>Backend Windows chưa có</small></span><i>·</i></button>
         <button class="tool unavailable" data-tool="audio"><span class="tool-icon">◖</span><span><b>Phối âm</b><small>Backend Windows chưa có</small></span><i>·</i></button>
       </div>
-      <div class="side-note"><span class="note-icon">i</span><div><b>Bản desktop đầu tiên</b><p>OCR, nhận dạng lời thoại và dịch Trung→Việt chạy cục bộ. LaMa và lồng tiếng VieNeu đang được triển khai.</p></div></div>
+      <div class="side-note"><span class="note-icon">i</span><div><b>Bản desktop đầu tiên</b><p>OCR, nhận dạng lời thoại, dịch cục bộ và xem trước LaMa chạy trên máy. Xóa chữ xuyên suốt video và lồng tiếng VieNeu đang được triển khai.</p></div></div>
       <div class="profile"><div class="avatar">DV</div><div><b>DICHVIDEO</b><small>Phiên bản desktop 0.1.0</small></div><span class="dots">•••</span></div>
     </aside>
     <section class="center">
@@ -32,7 +32,7 @@
     <aside class="panel settings"><div class="panel-title"><div><small>PROJECT SETTINGS</small><h2>Thiết lập</h2></div><button class="icon-button">⚙</button></div>
       <div class="setting-block"><label>DỰ ÁN</label><div class="setting-row"><span>Tên dự án</span><b id="settingsProject">Dự án mới</b></div><div class="setting-row"><span>Ngôn ngữ đích</span><b>Tiếng Việt <span class="chevron">⌄</span></b></div></div>
       <div class="setting-block"><label>VIDEO ĐẦU RA</label><div class="setting-row"><span>Định dạng</span><b>MP4 <span class="chevron">⌄</span></b></div><div class="setting-row"><span>Độ phân giải</span><b>Theo nguồn <span class="chevron">⌄</span></b></div><div class="setting-row"><span>Tốc độ khung hình</span><b>Theo nguồn <span class="chevron">⌄</span></b></div></div>
-      <div class="adapter-card"><div class="adapter-top"><span>◈</span><b>Bộ xử lý Windows</b></div><p>OCR, nhận dạng lời thoại, dịch cục bộ và xuất MP4 phụ đề đã sẵn sàng. LaMa và VieNeu TTS chưa có.</p><button id="detailsButton">Xem trạng thái port <span>→</span></button></div>
+      <div class="adapter-card"><div class="adapter-top"><span>◈</span><b>Bộ xử lý Windows</b></div><p>OCR, nhận dạng lời thoại, dịch cục bộ, xem trước phục hồi LaMa và xuất MP4 phụ đề. Xuất video đã xóa chữ và VieNeu TTS chưa có.</p><button id="detailsButton">Xem trạng thái port <span>→</span></button></div>
       <div class="setting-foot"><span class="green-dot"></span> Sẵn sàng · Desktop shell <span class="version">0.1.0</span></div>
     </aside>
   </main>
@@ -41,6 +41,12 @@
     <p class="report-note">OCR chạy cục bộ bằng mô hình tiếng Trung giản thể. Dịch tự động chạy trên máy sau lần tải mô hình đầu tiên; bạn vẫn có thể sửa lại từng dòng.</p>
     <div class="report-table-wrap"><table><thead><tr><th>Thời gian</th><th>Chữ Trung</th><th>Bản dịch tiếng Việt</th><th>Độ tin cậy</th></tr></thead><tbody id="reportRows"></tbody></table><div class="report-empty" id="reportEmpty" hidden>Không tìm thấy dòng chữ Trung trong các khung hình đã quét.</div></div>
     <div class="report-footer"><span id="reportSummary"></span><div class="report-actions"><button class="quiet" id="translateAll">Dịch tự động</button><button class="primary" id="saveSrt">Xuất phụ đề SRT</button></div></div>
+  </dialog>
+  <dialog class="removal-dialog" id="removalPreviewDialog">
+    <div class="report-head"><div><small>XEM TRƯỚC PHỤC HỒI LA MA</small><h2>So sánh khung hình</h2></div><button class="icon-button" id="closeRemovalPreview" aria-label="Đóng">×</button></div>
+    <p class="report-note">Chỉ các pixel nằm trong mặt nạ nét chữ được thay đổi. Đây là bản xem trước một khung hình; chưa xuất video đã xóa chữ.</p>
+    <div class="removal-images"><figure><figcaption>Ảnh gốc</figcaption><img id="removalOriginal" alt="Khung hình gốc"></figure><figure><figcaption>LaMa phục hồi</figcaption><img id="removalRepaired" alt="Khung hình đã phục hồi thử"></figure></div>
+    <div class="report-footer"><span id="removalMetrics"></span><span>Hãy kiểm tra kỹ trước khi dùng.</span></div>
   </dialog>
   <div class="toast" id="toast" role="status"></div><script src="app.js"></script>
 </body></html>
