@@ -37,6 +37,7 @@ object GlyphPixelMaskBuilder {
         val validBoxes = boxes.mapNotNull { it.clipped(width, height) }
         require(validBoxes.isNotEmpty()) { "OCR không cung cấp được khung ký tự hợp lệ." }
 
+        var selectedCount = 0
         validBoxes.forEach { box ->
             val ring = sampleBackgroundRing(width, height, argbPixels, box)
             if (ring.isEmpty()) return@forEach
@@ -59,27 +60,45 @@ object GlyphPixelMaskBuilder {
                     val lightDistance = abs(luminance(r, g, b) - bgLuma)
                     if (colorDistance >= contrastThreshold * 2 ||
                         lightDistance >= contrastThreshold) {
-                        mask[row + x] = true
+                        val index = row + x
+                        if (!mask[index]) {
+                            mask[index] = true
+                            selectedCount++
+                        }
                     }
                 }
             }
         }
 
-        // One-pixel dilation catches anti-aliased edges without expanding to the OCR box.
+        // Dilate only around OCR element windows. The previous full-frame scan
+        // visited every pixel (and its 8 neighbours) for every decoded frame,
+        // even when subtitles occupied only a small strip of the image.
         val expanded = mask.copyOf()
-        for (y in 0 until height) {
-            for (x in 0 until width) {
-                val index = y * width + x
-                if (!mask[index]) continue
-                for (dy in -1..1) for (dx in -1..1) {
-                    val nx = x + dx; val ny = y + dy
-                    if (nx in 0 until width && ny in 0 until height) {
-                        expanded[ny * width + nx] = true
+        var expandedCount = selectedCount
+        validBoxes.forEach { box ->
+            val left = max(0, box.left - EDGE_MARGIN - 1)
+            val top = max(0, box.top - EDGE_MARGIN - 1)
+            val right = min(width, box.right + EDGE_MARGIN + 1)
+            val bottom = min(height, box.bottom + EDGE_MARGIN + 1)
+            for (y in top until bottom) {
+                val row = y * width
+                for (x in left until right) {
+                    if (!mask[row + x]) continue
+                    for (dy in -1..1) for (dx in -1..1) {
+                        val nx = x + dx
+                        val ny = y + dy
+                        if (nx !in 0 until width || ny !in 0 until height) continue
+                        val index = ny * width + nx
+                        if (!expanded[index]) {
+                            expanded[index] = true
+                            expandedCount++
+                        }
                     }
                 }
             }
         }
-        val count = expanded.count { it }
+        val count = expandedCount
+        require(count > 0) { "Không tách được nét chữ khỏi nền; không tạo mặt nạ đoán mò." }
         val coverage = count.toFloat() / (width.toLong() * height.toLong()).toFloat()
         require(count > 0) { "Không tách được nét chữ khỏi nền; không tạo mặt nạ đoán mò." }
         require(coverage <= MAX_FRAME_COVERAGE) {
