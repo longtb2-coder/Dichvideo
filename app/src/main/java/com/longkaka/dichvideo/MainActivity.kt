@@ -404,7 +404,7 @@ class MainActivity : AppCompatActivity() {
             } else {
                 enqueueBackgroundJob(
                     Data.Builder().putString(MediaJobWorker.KEY_ACTION, MediaJobWorker.ACTION_TTS_SAMPLE).build(),
-                    "Đang kiểm tra và tải phần VieNeu còn thiếu. Nếu bấm thêm lần nữa, ứng dụng sẽ không tạo tác vụ tải trùng."
+                    "Đang kiểm tra gói VieNeu. Tệp đã tải đủ sẽ được dùng lại; chỉ tải phần còn thiếu."
                 )
             }
         })
