@@ -46,6 +46,7 @@ class MainActivity : AppCompatActivity() {
     private var currentVideoUri: Uri? = null
     private var ttsPreviewPath: String? = null
     private var lastOutputActionPath: String? = null
+    private var cancelActionShown = false
     private var ttsPreviewPlayer: MediaPlayer? = null
     private val importedVideos = mutableListOf<Uri>()
     private val scanExecutor = Executors.newSingleThreadExecutor()
@@ -132,6 +133,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun resetScreen(titleText: String, subtitleText: String) {
         lastOutputActionPath = null
+        cancelActionShown = false
         screenRoot.removeAllViews()
         val brandRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -726,6 +728,13 @@ class MainActivity : AppCompatActivity() {
 
     private fun renderBackgroundJobInfo(info: androidx.work.WorkInfo?) {
         if (info == null) return
+        if ((info.state == androidx.work.WorkInfo.State.RUNNING ||
+                info.state == androidx.work.WorkInfo.State.ENQUEUED ||
+                info.state == androidx.work.WorkInfo.State.BLOCKED) && !cancelActionShown) {
+            cancelActionShown = true
+            addAction("⏹  DỪNG TÁC VỤ ĐANG CHẠY", { confirmCancelBackgroundJobs() })
+            addSectionNote("Bạn có thể dừng tải giọng hoặc xử lý video tại đây. Rời màn hình không làm tác vụ tự dừng.")
+        }
         when (info.state) {
                 androidx.work.WorkInfo.State.RUNNING -> {
                     progress.isIndeterminate = false
@@ -783,6 +792,22 @@ class MainActivity : AppCompatActivity() {
                 }
                 else -> status.text = "Tác vụ đang chờ hệ thống chạy…"
         }
+    }
+
+    private fun confirmCancelBackgroundJobs() {
+        AlertDialog.Builder(this)
+            .setTitle("Dừng tác vụ đang chạy?")
+            .setMessage("Ứng dụng sẽ dừng tác vụ tải VieNeu hoặc xử lý video hiện tại và các tác vụ đang chờ. Những tệp đã tải hoàn chỉnh vẫn được giữ lại để dùng lần sau.")
+            .setNegativeButton("Tiếp tục chạy", null)
+            .setPositiveButton("Dừng tác vụ") { _, _ ->
+                WorkManager.getInstance(applicationContext)
+                    .cancelAllWorkByTag("dichvideo_media_job")
+                WorkManager.getInstance(applicationContext)
+                    .cancelUniqueWork("dichvideo_vieneu_install_and_sample")
+                progress.visibility = android.view.View.GONE
+                status.text = "Đang gửi yêu cầu dừng tác vụ. Tệp VieNeu đã tải hoàn chỉnh sẽ được giữ lại."
+            }
+            .show()
     }
 
     private fun restoreLastExportAction() {
