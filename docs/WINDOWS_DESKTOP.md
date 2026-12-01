@@ -31,4 +31,4 @@ pnpm test
 pnpm run dist:win
 ```
 
-The `Windows Desktop Build` GitHub Actions workflow runs the NSIS packaging command on a Windows runner and stores the installer as a workflow artifact. A local Windows build and installer launch were verified on Windows 10. The automated test suite covers OCR against a Chinese-caption image and SRT formatting; it does not yet automate selecting a video in the UI and running the full in-app scan. LaMa restoration, ASR, automatic translation, VieNeu TTS, audio mixing and MP4 export remain incomplete.
+The `Windows Desktop Build` GitHub Actions workflow runs the NSIS packaging command on a Windows runner and stores the installer as a workflow artifact. A local Windows build and installer launch were verified on Windows 10. The automated suite runs the Electron app against a short H.264 Chinese-caption video and verifies import, frame capture, OCR and result output, plus standalone OCR and SRT checks. LaMa restoration, ASR, automatic translation, VieNeu TTS, audio mixing and MP4 export remain incomplete.

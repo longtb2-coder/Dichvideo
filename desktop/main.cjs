@@ -8,6 +8,14 @@ const { createChineseOcrWorker, recognizeFrame, addTracks, createOcrReport } = r
 const { formatSrt } = require('./src/processing/subtitles.cjs');
 const selectedVideos = new Map();
 const activeTasks = new Map();
+const smokeVideoPath = process.argv.find(argument => argument.startsWith('--smoke-video='))?.slice('--smoke-video='.length);
+const smokeUserDataPath = process.env.DICHVIDEO_SMOKE_USER_DATA;
+
+if (smokeUserDataPath) {
+  fs.mkdirSync(smokeUserDataPath, { recursive: true });
+  app.setPath('userData', path.resolve(smokeUserDataPath));
+  app.commandLine.appendSwitch('disable-gpu');
+}
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'dichvideo', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } }]);
 
@@ -15,9 +23,11 @@ function createWindow() {
   const win = new BrowserWindow({
     width: 1480, height: 920, minWidth: 1120, minHeight: 720,
     backgroundColor: '#0b0d12', title: 'DICHVIDEO',
+    show: !smokeVideoPath,
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true }
   });
   win.loadFile(path.join(__dirname, 'src', 'index.html'));
+  return win;
 }
 
 ipcMain.handle('video:open', async () => {
@@ -125,6 +135,44 @@ app.whenReady().then(() => {
     const stream = fs.createReadStream(filePath, { start, end });
     return new Response(Readable.toWeb(stream), { status, headers });
   });
-  createWindow(); app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
+  const win = createWindow();
+  if (smokeVideoPath) {
+    win.webContents.once('did-finish-load', () => runPackagedSmokeTest(win, smokeVideoPath));
+  }
+  app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
+
+async function runPackagedSmokeTest(win, filePath) {
+  const resultFile = process.env.DICHVIDEO_SMOKE_RESULT_FILE || path.join(app.getPath('userData'), 'smoke-test-result.json');
+  try {
+    const resolvedPath = path.resolve(filePath);
+    await fsp.access(resolvedPath, fs.constants.R_OK);
+    const token = randomUUID();
+    selectedVideos.set(token, resolvedPath);
+    const video = await win.webContents.executeJavaScript(`(() => {
+      const element = document.getElementById('video');
+      element.crossOrigin = 'anonymous';
+      element.src = 'dichvideo://video/${token}';
+      return new Promise((resolve, reject) => {
+        element.addEventListener('loadedmetadata', () => resolve({ durationMs: Math.round(element.duration * 1000) }), { once: true });
+        element.addEventListener('error', () => reject(new Error('Video fixture không giải mã được.')), { once: true });
+      });
+    })()`);
+    const scan = await win.webContents.executeJavaScript(`window.dichvideo.runTask(${JSON.stringify({ id: 'packaged-smoke-ocr', stage: 'ocr', token, durationMs: video.durationMs })})`);
+    if (scan.cancelled || !scan.report?.tracks?.length) throw new Error('OCR không trả về track nào từ video fixture.');
+    const report = {
+      result: 'passed',
+      appVersion: app.getVersion(),
+      videoName: path.basename(resolvedPath),
+      durationMs: video.durationMs,
+      recognizedTracks: scan.report.tracks.map(track => track.text),
+    };
+    await fsp.writeFile(resultFile, JSON.stringify(report, null, 2), 'utf8');
+    app.exit(0);
+  } catch (error) {
+    await fsp.writeFile(resultFile, JSON.stringify({ result: 'failed', error: error.stack || error.message }, null, 2), 'utf8').catch(() => {});
+    console.error('DICHVIDEO_SMOKE_FAILED', error);
+    app.exit(1);
+  }
+}

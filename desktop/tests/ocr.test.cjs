@@ -1,6 +1,9 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const os = require('node:os');
+const { spawn } = require('node:child_process');
+const { randomUUID } = require('node:crypto');
 const test = require('node:test');
 const { createChineseOcrWorker, recognizeFrame, addTracks, createOcrReport } = require('../src/processing/ocr.cjs');
 
@@ -24,4 +27,35 @@ test('OCR本地识别中文样例并生成可编辑时间轨道', { timeout: 120
 
 test('rejects malformed frame image payload', async () => {
   await assert.rejects(recognizeFrame({}, 'file:///video.mp4'), /PNG/u);
+});
+
+test('Electron runtime imports a video, captures frames and completes OCR end to end', { timeout: 120_000 }, async () => {
+  const electronPath = require('electron');
+  const appDirectory = path.resolve(__dirname, '..');
+  const fixture = path.join(__dirname, 'fixtures', 'chinese-caption.mp4');
+  const resultFile = path.join(os.tmpdir(), `dichvideo-smoke-${randomUUID()}.json`);
+  const userDataPath = `${resultFile}.data`;
+  let stdout = '';
+  let stderr = '';
+  const child = spawn(electronPath, [appDirectory, `--smoke-video=${fixture}`], {
+    cwd: appDirectory,
+    env: { ...process.env, DICHVIDEO_SMOKE_RESULT_FILE: resultFile, DICHVIDEO_SMOKE_USER_DATA: userDataPath },
+    windowsHide: true,
+  });
+  child.stdout.on('data', chunk => { stdout += chunk.toString(); });
+  child.stderr.on('data', chunk => { stderr += chunk.toString(); });
+  try {
+    const exitCode = await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => { child.kill(); reject(new Error('Electron smoke test quá thời gian.')); }, 110_000);
+      child.once('error', error => { clearTimeout(timer); reject(error); });
+      child.once('close', code => { clearTimeout(timer); resolve(code); });
+    });
+    const result = JSON.parse(await fs.readFile(resultFile, 'utf8'));
+    assert.equal(exitCode, 0, `${JSON.stringify(result)}\n${stdout}\n${stderr}`);
+    assert.equal(result.result, 'passed');
+    assert.ok(result.recognizedTracks.some(text => text.replace(/\s/gu, '').includes('你好世界')));
+  } finally {
+    await fs.rm(resultFile, { force: true });
+    await fs.rm(userDataPath, { recursive: true, force: true });
+  }
 });
