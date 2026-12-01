@@ -42,7 +42,7 @@ class VieNeuModelStore(context: Context) {
         progress: (Int, String) -> Unit = { _, _ -> }
     ): Installed = synchronized(INSTALL_LOCK) {
         val lockFile = File(root, ".install.lock")
-        java.io.RandomAccessFile(lockFile, "rw").channel.use { channel ->
+        java.io.RandomAccessFile(lockFile, "rw").channel.use channelUse@ { channel ->
             // Do not block forever in FileChannel.lock(): a second worker/process
             // may own the install lock. Poll cancellably so the user can stop a
             // queued voice install instead of leaving an unresponsive foreground job.
@@ -54,10 +54,11 @@ class VieNeuModelStore(context: Context) {
                     null
                 }
                 if (fileLock != null) {
-                    fileLock.use {
+                    val installed = fileLock.use {
                         if (isCancelled()) throw InterruptedException("Đã hủy cài đặt VieNeu.")
-                        return@use ensureInstalledLocked(voiceId, isCancelled, progress)
+                        ensureInstalledLocked(voiceId, isCancelled, progress)
                     }
+                    return@channelUse installed
                 }
                 Thread.sleep(250L)
             }
