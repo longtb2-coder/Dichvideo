@@ -53,7 +53,11 @@ class LaMaInpaintingEngine(modelFile: File, threads: Int = 4) : AutoCloseable {
         val imageWidth = source.width
         val imageHeight = source.height
         val maskPixels = IntArray(imageWidth * imageHeight)
+        val sourcePixels = IntArray(imageWidth * imageHeight)
         glyphMask.getPixels(maskPixels, 0, imageWidth, 0, 0, imageWidth, imageHeight)
+        // Read the frame once through the bulk Bitmap API. Calling getPixel() for
+        // every crop pixel crosses the JNI boundary millions of times per video.
+        source.getPixels(sourcePixels, 0, imageWidth, 0, 0, imageWidth, imageHeight)
 
         var minX = imageWidth
         var minY = imageHeight
@@ -93,9 +97,8 @@ class LaMaInpaintingEngine(modelFile: File, threads: Int = 4) : AutoCloseable {
             for (x in 0 until cropWidth) {
                 val sourceX = (left + x).coerceAtMost(right - 1)
                 val index = y * cropWidth + x
-                sourceCrop[index] = source.getPixel(sourceX, sourceY)
-                if (sourceX < imageWidth && sourceY < imageHeight &&
-                    isMasked(maskPixels[sourceY * imageWidth + sourceX])) {
+                sourceCrop[index] = sourcePixels[sourceY * imageWidth + sourceX]
+                if (isMasked(maskPixels[sourceY * imageWidth + sourceX])) {
                     croppedMask[index] = 1f
                 }
             }
@@ -133,22 +136,26 @@ class LaMaInpaintingEngine(modelFile: File, threads: Int = 4) : AutoCloseable {
                     require(values.remaining() >= pixelCount * 3) {
                         "Kích thước ảnh LaMa trả về không hợp lệ."
                     }
-                    val repaired = source.copy(Bitmap.Config.ARGB_8888, true)
                     val row = FloatArray(pixelCount * 3)
                     values.get(row)
-                    for (y in 0 until min(cropHeight, bottom - top)) {
-                        for (x in 0 until min(cropWidth, right - left)) {
-                            val sourceX = left + x
-                            val sourceY = top + y
-                            val sourceIndex = sourceY * imageWidth + sourceX
+                    // Update the crop buffer in memory, then write the valid crop
+                    // back in one bulk call. This avoids a setPixel() JNI call for
+                    // every glyph pixel while leaving the rest of the frame intact.
+                    for (y in 0 until (bottom - top)) {
+                        for (x in 0 until (right - left)) {
+                            val sourceIndex = (top + y) * imageWidth + left + x
                             if (!isMasked(maskPixels[sourceIndex])) continue
                             val p = y * cropWidth + x
                             val red = row[p].toInt().coerceIn(0, 255)
                             val green = row[pixelCount + p].toInt().coerceIn(0, 255)
                             val blue = row[pixelCount * 2 + p].toInt().coerceIn(0, 255)
-                            repaired.setPixel(sourceX, sourceY, Color.rgb(red, green, blue))
+                            sourceCrop[p] = Color.rgb(red, green, blue)
                         }
                     }
+                    val repaired = source.copy(Bitmap.Config.ARGB_8888, true)
+                    repaired.setPixels(
+                        sourceCrop, 0, cropWidth, left, top, right - left, bottom - top
+                    )
                     return repaired
                 }
             }
