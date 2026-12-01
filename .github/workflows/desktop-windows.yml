@@ -36,6 +36,22 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
       - run: pnpm run dist:win
+      - name: Smoke packaged Windows app with model download
+        shell: pwsh
+        run: |
+          $env:DICHVIDEO_SMOKE_USER_DATA = Join-Path $env:RUNNER_TEMP 'dichvideo-smoke-user'
+          $env:DICHVIDEO_SMOKE_RESULT_FILE = Join-Path $env:RUNNER_TEMP 'dichvideo-smoke-result.json'
+          $env:DICHVIDEO_SMOKE_EXPORT_FILE = Join-Path $env:RUNNER_TEMP 'dichvideo-smoke-output.mp4'
+          $env:DICHVIDEO_SMOKE_TRANSLATION = '1'
+          $fixture = (Resolve-Path 'tests/fixtures/chinese-caption.mp4').Path
+          $smokeApp = (Resolve-Path '.\out\win-unpacked\DICHVIDEO.exe').Path
+          $smoke = Start-Process -FilePath $smokeApp -ArgumentList ('"--smoke-video={0}"' -f $fixture) -Wait -PassThru -WindowStyle Hidden
+          if ($smoke.ExitCode -ne 0) { throw "Packaged Windows smoke test failed with exit code $($smoke.ExitCode)." }
+          $result = Get-Content $env:DICHVIDEO_SMOKE_RESULT_FILE -Raw | ConvertFrom-Json
+          if ($result.result -ne 'passed' -or !$result.translatedTracks.Count) { throw "Incomplete smoke result: $($result | ConvertTo-Json -Compress)" }
+          $ffmpeg = (Resolve-Path '.\out\win-unpacked\resources\app.asar.unpacked\node_modules\ffmpeg-static\ffmpeg.exe').Path
+          & $ffmpeg -hide_banner -loglevel error -i $env:DICHVIDEO_SMOKE_EXPORT_FILE -map 0:a:0 -t 0.1 -f null -
+          if ($LASTEXITCODE -ne 0) { throw 'Packaged MP4 is missing a decodable source audio track.' }
       - uses: actions/upload-artifact@v4
         with:
           name: DICHVIDEO-Windows-Installer
